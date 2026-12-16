@@ -363,6 +363,7 @@ def _normalizar_ativo(texto: str) -> str:
     if t.startswith("[R"):  # OCR lê "[R]" como "[R)", "[RI", "[R1"...
         resto = re.sub(r"^\[R[\])Il1|]?", "", t)
         resto = resto.replace("w1N", "WIN").replace("1N", "IN")
+        resto = re.sub(r"^[Ww][Dd][0Oo]", "WDO", resto)  # O lido como zero
         return "[R]" + resto
     return t
 

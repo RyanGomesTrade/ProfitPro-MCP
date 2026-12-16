@@ -163,10 +163,12 @@ aparece às vezes e é passageiro: `requisitar_insistindo` fecha e tenta 3 vezes
 
 Anos anteriores: o Replay só tem dados do contrato que era negociado na data (WINZ26 carrega
 de jun/2026 em diante; 12/12/2025 precisa de WINZ25, 12/12/2024 de WINZ24 — testado).
-`contrato_win(data)` acha o contrato (vencimento na quarta mais próxima do dia 15 do mês par)
+`contrato_da_data(raiz, data)`: WIN/IND vencem na quarta mais próxima do dia 15 do mês par;
+WDO/DOL têm contrato todo mês e o mês inteiro é do contrato do mês seguinte (conferido no
+Replay: em 30/11/2026 WDOZ26 carrega, em 01/12 não carrega mais e vale o WDOF27),
 e `definir_ativo` troca o ativo do painel (o clique abre a busca; as letras vão para o
 TTransparentEdit com foco, não para o TAssetEdit).
-`profit_replay_lote_iniciar(..., ativo_replay="auto")` troca o contrato a cada dia e usa a
+`profit_replay_lote_iniciar(..., ativo_replay="WIN")` (ou WDO...) troca o contrato a cada dia e usa a
 instância [R] desse contrato — criar a automação em [R]WINZ25, [R]WINZ24... é passo humano.
 O calendário anda ~0,1 s por dia (limite 800 dias).
 

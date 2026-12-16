@@ -73,7 +73,7 @@ class EstadoJob:
     estrategias: List[str] = field(default_factory=list)
     ativo_estrategia: str = ""
     aceitar_aviso: bool = False
-    ativo_replay: str = ""    # "" = não mexe; "auto" = contrato do WIN da data; ou ticker
+    ativo_replay: str = ""    # "" = não mexe; raiz (WIN, WDO...) = contrato da data; ou ticker
     dias: List[ResultadoDia] = field(default_factory=list)
     status: str = "iniciando"  # iniciando, carregando, rodando, exportando, concluido, cancelado, erro
     horario: Optional[str] = None
@@ -534,9 +534,8 @@ def _rodar_dia(job: EstadoJob, dia: ResultadoDia, pasta: Path,
     cancel = _cancelar[job.id]
     job.motivo_fim = None
     if job.ativo_replay:
-        from ..profit.replay import contrato_win, definir_ativo
-        contrato = (contrato_win(job.data) if job.ativo_replay.lower() == "auto"
-                    else job.ativo_replay.upper())
+        from ..profit.replay import ativo_do_dia, definir_ativo
+        contrato = ativo_do_dia(job.ativo_replay, job.data)
         definir_ativo(contrato)
         _evento(job, f"ativo do replay {contrato}")
         if job.estrategias:  # a instância [R] tem de estar no mesmo contrato

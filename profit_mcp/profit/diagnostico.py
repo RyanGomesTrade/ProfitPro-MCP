@@ -16,7 +16,6 @@ from .conector import ConexaoProfit
 
 VERSAO_TESTADA = "5.0.4.44"
 OK, AVISO, FALTA = "ok", "aviso", "falta"
-_WIN = re.compile(r"WIN[GJMQVZ]\d{2}")
 
 
 @dataclass
@@ -75,11 +74,11 @@ def escolher_nome(pedido: str, nomes: Sequence[str]) -> str:
 
 
 def ativos_dos_dias(ativo: str, dias: Sequence[date]) -> Dict[date, str]:
-    """Ativo do Replay em cada dia: contrato do WIN da data, ou o mesmo ativo sempre."""
-    from .replay import contrato_win
-    if _WIN.fullmatch(ativo):
-        return {d: contrato_win(d.strftime("%d/%m/%Y")) for d in dias}
-    return {d: ativo for d in dias}
+    """Ativo do Replay em cada dia. Contrato (WINZ26) ou raiz (WDO): o contrato de cada data;
+    outro ativo: o mesmo sempre."""
+    from .replay import ativo_do_dia, raiz_do_contrato
+    pedido = raiz_do_contrato(ativo) or ativo
+    return {d: ativo_do_dia(pedido, d.strftime("%d/%m/%Y")) for d in dias}
 
 
 def _item(p: Preparo, nome: str, f: Callable[[], Tuple[str, str, str]]) -> bool:
@@ -199,6 +198,44 @@ def _relatorio(p: Preparo, conn: ConexaoProfit) -> Tuple[str, str, str]:
             "teste para no fim do primeiro dia e avisa", "")
 
 
+@dataclass
+class _Achado:
+    ativo: str = ""
+    erro: str = ""
+    resolver: str = ""
+    sugestao: str = ""
+
+
+def _ativo_da_automacao(conn: ConexaoProfit, nome: str, dias: Sequence[date],
+                        limpo: Callable[[str], str]) -> _Achado:
+    """Ativo da instância [R] da estratégia. Com várias instâncias, a raiz que tiver os
+    contratos das datas; se WIN e WDO servirem, quem escolhe é o usuário."""
+    from .automacao import _instancia
+    try:
+        return _Achado(ativo=limpo(_instancia(conn, nome, "")[2].ativo))
+    except RuntimeError as e:
+        erro = str(e)
+    if "não tem instância" in erro:
+        return _Achado(erro=erro, sugestao=ativos_dos_dias("WIN", dias)[dias[0]])
+    if "mais de uma" not in erro:
+        return _Achado(erro=erro)
+    servem = []
+    for raiz in ("WIN", "WDO", "IND", "DOL"):
+        try:
+            for a in set(ativos_dos_dias(raiz, dias).values()):
+                _instancia(conn, nome, a)
+            servem.append(raiz)
+        except RuntimeError:
+            pass
+    if len(servem) == 1:
+        return _Achado(ativo=ativos_dos_dias(servem[0], dias)[dias[0]])
+    if servem:
+        return _Achado(erro=f"tem instância de {' e de '.join(servem)}",
+                       resolver=f"dizer em qual ativo testar (ativo='{servem[0]}' ou "
+                                f"'{servem[1]}')")
+    return _Achado(erro=erro)
+
+
 def _estrategia(p: Preparo, conn: ConexaoProfit, pedido: str, ativo: str,
                 dias: Sequence[date]) -> Tuple[str, str, str]:
     from .automacao import _instancia, listar_automacoes, resultado_instancia, tem_posicao
@@ -207,21 +244,17 @@ def _estrategia(p: Preparo, conn: ConexaoProfit, pedido: str, ativo: str,
     limpo = lambda s: s.upper().replace("[R]", "").strip()
     criar = lambda a: (f"criar no Profit a automação de '{p.estrategia}' no ativo [R]{a}, em conta "
                        "Simulador")
-    if ativo:
-        p.ativos = {d: limpo(ativo) for d in dias}
+    if ativo:  # contrato escrito por extenso é respeitado; raiz (WDO) segue a data
+        from .replay import RAIZES
+        pedido = limpo(ativo)
+        p.ativos = (ativos_dos_dias(pedido, dias) if pedido in RAIZES
+                    else {d: pedido for d in dias})
     else:
-        provaveis = sorted(set(ativos_dos_dias("WINZ26", dias or [date.today()]).values()))
-        achado = ""
-        for tentativa in [""] + provaveis:  # "" falha se houver mais de uma instância [R]
-            try:
-                achado = limpo(_instancia(conn, p.estrategia, tentativa)[2].ativo)
-                break
-            except RuntimeError as e:
-                erro = str(e)
-        if not achado:
-            return (FALTA, erro, criar(provaveis[0] + " (ou no ativo que ela usa)")
-                    if "não tem instância" in erro else "")
-        p.ativos = ativos_dos_dias(achado, dias)
+        achado = _ativo_da_automacao(conn, p.estrategia, dias or [date.today()], limpo)
+        if not achado.ativo:
+            return FALTA, achado.erro, achado.resolver or (
+                criar(achado.sugestao + " (ou no ativo que ela usa)") if achado.sugestao else "")
+        p.ativos = ativos_dos_dias(achado.ativo, dias)
     nomes = sorted(set(p.ativos.values())) or [""]
     for a in nomes:
         try:

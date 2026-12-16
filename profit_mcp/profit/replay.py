@@ -838,11 +838,14 @@ def definir_data(data: str, conn: Optional[ConexaoProfit] = None) -> str:
 MAX_DIAS_DATA = 800  # ~0,1 s por tecla (dois anos ≈ 80 s)
 
 _RE_TICKER = re.compile(r"[A-Z]{3,7}\d{0,2}|[A-Z]{3,6}\$N?")
-_MESES_WIN = {2: "G", 4: "J", 6: "M", 8: "Q", 10: "V", 12: "Z"}
+_LETRAS_MES = "FGHJKMNQUVXZ"  # janeiro a dezembro
+_INDICE, _DOLAR = ("WIN", "IND"), ("WDO", "DOL")
+RAIZES = _INDICE + _DOLAR     # futuros com contrato calculado pela data
+_RE_CONTRATO = re.compile(rf"({'|'.join(RAIZES)})[{_LETRAS_MES}]\d{{2}}")
 
 
-def vencimento_win(ano: int, mes: int) -> date:
-    """Vencimento do WIN: quarta-feira mais próxima do dia 15 do mês par
+def vencimento_indice(ano: int, mes: int) -> date:
+    """Vencimento do WIN/IND: quarta-feira mais próxima do dia 15 do mês par
     (feriado que mude o dia não é considerado)."""
     base = date(ano, mes, 15)
     delta = 2 - base.weekday()
@@ -853,17 +856,36 @@ def vencimento_win(ano: int, mes: int) -> date:
     return base + timedelta(days=delta)
 
 
-def contrato_win(data: str) -> str:
-    """Contrato cheio do mini-índice negociado na data (ex.: 12/12/2025 → WINZ25).
-    No dia do vencimento ainda é o contrato que vence."""
+def raiz_do_contrato(ativo: str) -> Optional[str]:
+    """'WINZ26' → 'WIN'; None se não for um contrato calculado pela data."""
+    m = _RE_CONTRATO.fullmatch(ativo)
+    return m.group(1) if m else None
+
+
+def contrato_da_data(raiz: str, data: str) -> str:
+    """Contrato negociado na data (dd/mm/aaaa).
+
+    WIN/IND: meses pares; no dia do vencimento ainda é o que vence (12/12/2025 → WINZ25).
+    WDO/DOL: todo mês; vence no 1º dia útil e negocia até o último dia útil do mês anterior,
+    então o mês inteiro é do contrato do mês seguinte (12/12/2025 → WDOF26).
+    """
     d = _para_date(data)
     ano, mes = d.year, d.month
-    while True:
-        if mes % 2 == 0 and d <= vencimento_win(ano, mes):
-            return f"WIN{_MESES_WIN[mes]}{ano % 100:02d}"
-        mes += 1
-        if mes > 12:
-            ano, mes = ano + 1, 1
+    if raiz in _DOLAR:
+        ano, mes = (ano + 1, 1) if mes == 12 else (ano, mes + 1)
+    elif raiz in _INDICE:
+        while mes % 2 or d > vencimento_indice(ano, mes):
+            ano, mes = (ano + 1, 1) if mes == 12 else (ano, mes + 1)
+    else:
+        raise RuntimeError(f"Não sei o contrato de '{raiz}': use {', '.join(RAIZES)} ou o ativo")
+    return f"{raiz}{_LETRAS_MES[mes - 1]}{ano % 100:02d}"
+
+
+def ativo_do_dia(pedido: str, data: str) -> str:
+    """Ativo do Replay no dia: raiz ("WDO") ou "auto" (= WIN) viram o contrato da data."""
+    p = pedido.strip().upper()
+    p = "WIN" if p == "AUTO" else p
+    return contrato_da_data(p, data) if p in RAIZES else p
 
 
 def definir_ativo(ativo: str, conn: Optional[ConexaoProfit] = None) -> str:

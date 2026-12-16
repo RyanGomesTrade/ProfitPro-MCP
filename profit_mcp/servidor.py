@@ -81,7 +81,8 @@ Para testar uma estratégia:
 4. No fim: analisar(experimento_id) para mostrar onde a estratégia ganha e perde, e
    gerar_relatorio_excel se o usuário quiser a planilha.
 
-Sem período informado, use o padrão (último pregão). Vários dias: diga ao usuário quanto tempo
+Estratégia de dólar ou com mais de um ativo: passe ativo='WDO' ou 'WIN'; o contrato de cada
+data é escolhido sozinho. Sem período informado, use o padrão (último pregão). Vários dias: diga ao usuário quanto tempo
 vai levar. Pedido só sobre resultados já importados: listar_experimentos, metricas, comparar e
 analisar, sem tocar no Profit. Algo estranho na tela: profit_diagnostico e profit_screenshot.
 
@@ -926,7 +927,7 @@ def testar_estrategia(estrategia: str, inicio: str = "", fim: str = "", experime
     """Testa uma estratégia no Replay do começo ao fim. É a ferramenta principal.
 
     Confere o ambiente, abre o que faltar, escolhe os pregões (pula fim de semana e feriado)
-    e o contrato do WIN de cada data, cria o experimento e roda em segundo plano: liga a
+    e o contrato de cada data (mini índice ou mini dólar), cria o experimento e roda em segundo plano: liga a
     estratégia, dá play, exporta e importa o relatório de cada dia. Se faltar algo que só o
     usuário faz, não começa e devolve a lista. Acompanhe com job_status.
     Só conta de simulação. Cerca de 1 h por pregão a 10x.
@@ -936,7 +937,8 @@ def testar_estrategia(estrategia: str, inicio: str = "", fim: str = "", experime
         inicio: Primeiro dia, dd/mm/aaaa. Vazio = último pregão encerrado.
         fim: Último dia, dd/mm/aaaa. Vazio = só o dia de início.
         experimento: Nome para guardar o resultado. Vazio = criado a partir da estratégia e datas.
-        ativo: Força um ativo (ex.: WINZ26). Vazio = usa a instância [R] e o contrato da data.
+        ativo: WIN ou WDO usa o contrato de cada data; um código completo (WDOF27) vale para
+            todos os dias. Vazio = descobre pela instância [R] da estratégia.
         velocidade: Multiplicador, até 10.
         horario_fim: Horário do replay em que cada dia termina (HH:MM:SS).
         aceitar_aviso: Só com o OK do usuário: segue apesar do aviso do Profit sobre o código.
@@ -948,6 +950,7 @@ def testar_estrategia(estrategia: str, inicio: str = "", fim: str = "", experime
     from .calendario import periodo
     from .jobs.replay_dia import iniciar
     from .profit.diagnostico import preparar
+    from .profit.replay import raiz_do_contrato
 
     if recusa := _sem_job():
         return recusa
@@ -980,7 +983,8 @@ def testar_estrategia(estrategia: str, inicio: str = "", fim: str = "", experime
         _pasta_experimento(nome)
         job = iniciar(datas, nome, velocidade, horario_fim, True,
                       estrategias=[p.estrategia], aceitar_aviso=aceitar_aviso,
-                      ativo_replay=unico.pop() if len(unico) == 1 else "auto")
+                      ativo_replay=unico.pop() if len(unico) == 1
+                      else raiz_do_contrato(next(iter(unico))))
     except RuntimeError as e:
         return f"❌ {e}"
     return (f"{p.texto()}\n\n🚀 Teste iniciado (job {job.id})\n{plano}\n"
@@ -1149,9 +1153,9 @@ def profit_replay_lote_iniciar(datas: str, experimento: str, estrategias: str = 
         exportar: Exportar e importar o relatório ao fim de cada dia.
         ativo_estrategia: Ativo das instâncias, se houver mais de uma no Replay.
         aceitar_aviso: Responder Sim ao aviso de código das estratégias.
-        ativo_replay: Ativo do painel de Replay em cada dia. "auto" = contrato do WIN
-            negociado na data (12/12/2025 → WINZ25), para dias de anos anteriores;
-            as estratégias usam a instância [R] desse contrato. Vazio = não troca.
+        ativo_replay: Ativo do painel de Replay em cada dia. WIN, WDO, IND ou DOL = contrato
+            negociado na data (12/12/2025 → WINZ25 ou WDOF26); as estratégias usam a
+            instância [R] desse contrato. Vazio = não troca.
     """
     import re as _re
 

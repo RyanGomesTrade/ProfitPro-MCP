@@ -267,13 +267,14 @@ try:
         ok("valores não-zero da grade (checagem da conta do relatório)")
     else:
         falha("valores_nao_zero", f"{v1} {v2} {v3}")
-    from profit_mcp.profit.replay import contrato_win
+    from profit_mcp.profit.replay import contrato_da_data
     esperado = {"12/12/2025": "WINZ25", "17/12/2025": "WINZ25", "18/12/2025": "WING26",
                 "12/12/2024": "WINZ24", "17/12/2024": "WINZ24", "19/12/2024": "WING25",
                 "03/11/2026": "WINZ26", "15/06/2026": "WINM26"}
-    errados = {d: contrato_win(d) for d, c in esperado.items() if contrato_win(d) != c}
+    errados = {d: contrato_da_data("WIN", d) for d, c in esperado.items()
+               if contrato_da_data("WIN", d) != c}
     if errados:
-        falha("contrato_win", str(errados))
+        falha("contrato_da_data", str(errados))
     else:
         ok("contrato do WIN pela data (vencimento na quarta mais próxima do dia 15)")
     from profit_mcp.profit.automacao import tem_posicao

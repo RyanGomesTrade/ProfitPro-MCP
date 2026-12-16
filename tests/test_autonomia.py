@@ -70,7 +70,25 @@ def test_carteira_do_relatorio():
 def test_ativo_de_cada_dia():
     dias = [date(2025, 12, 17), date(2025, 12, 18)]
     assert list(ativos_dos_dias("WINZ26", dias).values()) == ["WINZ25", "WING26"]
-    assert set(ativos_dos_dias("WDOF27", dias).values()) == {"WDOF27"}
+    virada = [date(2026, 11, 30), date(2026, 12, 1), date(2026, 12, 30), date(2027, 1, 4)]
+    assert list(ativos_dos_dias("WDOF27", virada).values()) == [
+        "WDOZ26", "WDOF27", "WDOF27", "WDOG27"]
+    assert list(ativos_dos_dias("WDO", [date(2025, 12, 12)]).values()) == ["WDOF26"]
+    assert set(ativos_dos_dias("PETR4", dias).values()) == {"PETR4"}
+
+
+def test_contrato_de_cada_mes():
+    from profit_mcp.profit.replay import ativo_do_dia, contrato_da_data, raiz_do_contrato
+    assert [contrato_da_data("WDO", f"15/{m:02d}/2026")[3:] for m in range(1, 13)] == [
+        "G26", "H26", "J26", "K26", "M26", "N26", "Q26", "U26", "V26", "X26", "Z26", "F27"]
+    assert contrato_da_data("DOL", "12/12/2025") == "DOLF26"
+    assert contrato_da_data("IND", "12/12/2025") == "INDZ25"
+    assert ativo_do_dia("auto", "12/12/2024") == "WINZ24"     # forma antiga
+    assert ativo_do_dia("WDOF27", "12/12/2024") == "WDOF27"   # código completo não muda
+    assert raiz_do_contrato("WDOF27") == "WDO" and raiz_do_contrato("PETR4") is None
+    from profit_mcp.profit.automacao import _normalizar_ativo
+    assert _normalizar_ativo("[R)WD0F27") == "[R]WDOF27"
+    assert _recusa(contrato_da_data, "BGI", "12/12/2025")
 
 
 def test_preparo():
