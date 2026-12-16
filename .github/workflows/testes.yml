@@ -1,0 +1,52 @@
+name: Testes
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testes-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  testes:
+    name: Python ${{ matrix.python }}
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.14"]
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Nenhum dado de trading ou da conta no repositório
+        shell: bash
+        run: |
+          proibidos=$(git ls-files | grep -E '^(experimentos|logs)/|config/local\.json$|CLAUDE\.local\.md$|\.(csv|xlsx|db|sqlite[0-9]*|log)$' || true)
+          if [ -n "$proibidos" ]; then
+            echo "::error::Arquivos que não podem ser publicados:"
+            echo "$proibidos"
+            exit 1
+          fi
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Instalar
+        run: python -m pip install -e ".[dev]"
+
+      # Fase 2 e 3 ficam de fora: precisam do Profit aberto
+      - name: Testar
+        run: python -m pytest tests/test_seguranca.py tests/test_autonomia.py tests/test_fase1.py
+
+      - name: O servidor sobe e lista as ferramentas
+        run: python -c "import asyncio; from profit_mcp.servidor import mcp; n = len(asyncio.run(mcp.list_tools())); print(n, 'ferramentas'); assert n >= 31"

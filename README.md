@@ -3,6 +3,7 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/RyanGomesTrade/ProfitPro-MCP/actions/workflows/testes.yml"><img src="https://github.com/RyanGomesTrade/ProfitPro-MCP/actions/workflows/testes.yml/badge.svg" alt="Situação dos testes"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licen%C3%A7a-MIT-f2b84b?style=flat-square&labelColor=141a24" alt="Licença MIT"></a>
   <img src="https://img.shields.io/badge/python-3.12%2B-4f86c6?style=flat-square&labelColor=141a24" alt="Python 3.12 ou mais novo">
   <img src="https://img.shields.io/badge/windows-10-4f86c6?style=flat-square&labelColor=141a24" alt="Windows 10">
@@ -256,6 +257,9 @@ python -X utf8 tests/test_fase1.py       # não precisa do Profit
 python -X utf8 tests/test_fase2.py       # Profit aberto
 python -X utf8 tests/test_fase3.py       # Profit aberto
 ```
+
+Os três que não precisam do Profit rodam no GitHub a cada mudança e em cada pull request. Se
+você mexer em algo que controla o Profit, rode também as Fases 2 e 3 no seu PC.
 
 As regras do projeto e os detalhes da interface do Profit estão no [CLAUDE.md](CLAUDE.md).
 

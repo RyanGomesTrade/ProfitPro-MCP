@@ -30,6 +30,7 @@ Para rodar o servidor: `python -X utf8 -m profit_mcp`
 - `profit_mcp/profit/` — conector, estado, captura, DDE, replay
 - `profit_mcp/config/local.json` — contas permitidas e pastas bloqueadas (fora do git)
 - `tests/` — testes Fase 1, 2 e 3 ; `test_seguranca.py` e `test_autonomia.py` rodam sem o Profit
+- `.github/workflows/testes.yml` — roda no GitHub os testes que dispensam o Profit (3.12 e 3.14)
 - `experimentos/` — banco, screenshots e exports Excel
 
 ## Uso autônomo
