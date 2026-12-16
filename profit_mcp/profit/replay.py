@@ -334,9 +334,10 @@ def toggle_painel(conn: Optional[ConexaoProfit] = None) -> bool:
         main = app_uia.window(title_re="ProfitPro.*")
         replay_btn = main.child_window(title="Replay", control_type="Button")
         if replay_btn.exists(timeout=3):
-            from .dpi import clicar_real
-            meio = replay_btn.rectangle().mid_point()  # UIA: coordenada física
-            clicar_real(meio.x, meio.y, conn.pid, conn.hwnd_principal)
+            from .dpi import clicar_real, fisico
+            with fisico():
+                meio = replay_btn.rectangle().mid_point()
+            clicar_real(meio.x, meio.y, conn.pid, conn.hwnd_principal, esperado="Replay")
             time.sleep(1.0)
         hwnd = _encontrar_replay_form(conn)
         if hwnd is None:

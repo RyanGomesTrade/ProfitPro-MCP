@@ -88,6 +88,21 @@ def _grade(conn: ConexaoProfit) -> Optional[int]:
     return None
 
 
+def _trazer(conn: ConexaoProfit, h: int):
+    """Ativa, dentro do Profit, a janela MDI que contém `h`. O Profit não desenha o que está
+    coberto por outra janela dele, e a captura sairia preta. Não mexe no foco do Windows."""
+    while h and _classe(_user32.GetParent(h)) != "MDIClient":
+        h = _user32.GetParent(h)
+    if not h:
+        return
+    mdi = _user32.GetParent(h)
+    if _user32.IsIconic(h):
+        _user32.SendMessageW(mdi, 0x0223, h, 0)       # WM_MDIRESTORE
+    if _user32.SendMessageW(mdi, 0x0229, 0, 0) != h:  # WM_MDIGETACTIVE
+        _user32.SendMessageW(mdi, 0x0222, h, 0)       # WM_MDIACTIVATE
+        time.sleep(0.6)
+
+
 def _esperar(cond, timeout: float, passo: float = 0.4):
     fim = time.time() + timeout
     while True:
@@ -129,6 +144,7 @@ def abrir_automacoes(conn: Optional[ConexaoProfit] = None) -> int:
     conn = conn or exigir_conexao()
     grade = _grade(conn)
     if grade:
+        _trazer(conn, grade)
         return grade
 
     if not _visivel(conn, "TStrategyStoreForm"):
@@ -141,6 +157,7 @@ def abrir_automacoes(conn: Optional[ConexaoProfit] = None) -> int:
         if not pagina:
             raise RuntimeError("Automação de Estratégias aberta, mas sem a lista nem a "
                                "página inicial: estado desconhecido")
+        _trazer(conn, pagina)
         _esperar(lambda: any(p.texto.startswith("Todas") for p in ler_palavras(pagina, 2)),
                  8, 1.0)
         palavra = next((p for p in ler_palavras(pagina, 2) if p.texto.startswith("Todas")),
@@ -173,7 +190,7 @@ def _abrir_pelo_menu(conn: ConexaoProfit):
             break
         with fisico():  # UIA: coordenada física
             meio = menu.rectangle().mid_point()
-        clicar_real(meio.x, meio.y, conn.pid, conn.hwnd_principal)
+        clicar_real(meio.x, meio.y, conn.pid, conn.hwnd_principal, esperado="Estratégias")
         popup = _esperar(lambda: _popup_menu(conn), 1.5, 0.2)
     if not popup:
         raise RuntimeError("O menu 'Estratégias' não abriu")
@@ -186,7 +203,8 @@ def _abrir_pelo_menu(conn: ConexaoProfit):
         for raiz in (UIAWrapper(UIAElementInfo(popup)), principal):
             for e in raiz.descendants(control_type="MenuItem"):
                 if e.window_text() == "Automação de Estratégias":
-                    c = e.rectangle().mid_point()
+                    with fisico():  # o UIA responde no modo da thread: tem de ser o do popup
+                        c = e.rectangle().mid_point()
                     if px <= c.x < pr and py <= c.y < pb:
                         return e
         return None

@@ -86,7 +86,11 @@ de clicar na seta). Instância longe demais da linha-pai é de outra estratégia
 Escala do Windows (`profit/dpi.py`): o Profit é DPI "unaware" e desenha sempre em 100%. O
 processo também fica "unaware" (fixado em `profit/__init__.py`, antes do pywinauto), e por isso
 as medidas em px valem em qualquer escala. Retângulo do UI Automation e clique real são físicos:
-usar `fisico()` e `clicar_real`, que só clica se o ponto cair no Profit. Não usar `click_input`.
+usar `fisico()` e `clicar_real`, que só clica se o ponto cair no Profit e sobre o controle
+esperado. Não usar `click_input`. Testado ao vivo em 125% (16/12/2026), menos ligar estratégia.
+
+Janela MDI coberta por outra do Profit não é desenhada (captura preta): `_trazer` ativa antes
+de ler. Cada ida ao menu Estratégias abre uma janela NOVA de Automação: só abrir se não houver.
 
 Job = processo próprio (`jobs/trabalhador.py`), aberto fora do job object do cliente MCP (que
 mata os filhos ao fechar): tenta breakaway e, se negado, pede ao Explorer. Comunicação só por

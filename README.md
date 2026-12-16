@@ -230,9 +230,9 @@ proprietária ([exemplo](profit_mcp/config/local.exemplo.json)).
 
 ## ⚠️ Limites conhecidos
 
-- Testado só no Profit Pro **5.0.4.44**, em Windows 10, tela 1920x1080 a 100%. O código se
-  ajusta a outras escalas do Windows (125%, 150%), mas isso ainda não foi testado na prática.
-  Outras versões do Profit podem precisar de ajuste.
+- Testado só no Profit Pro **5.0.4.44**, em Windows 10, tela 1920x1080, com a escala do Windows
+  em 100% e 125%. Outras escalas devem funcionar, mas não foram testadas. Outras versões do
+  Profit podem precisar de ajuste.
 - A troca automática de contrato só conhece o **WIN**.
 - Criar a automação, zerar posição e escolher a carteira do relatório continuam com você. O
   diagnóstico avisa quando falta algo disso.
@@ -241,7 +241,7 @@ proprietária ([exemplo](profit_mcp/config/local.exemplo.json)).
 ## 🧭 Próximos passos
 
 - [ ] Contratos de WDO e outros ativos
-- [ ] Testar na prática em outras escalas do Windows e versões do Profit
+- [ ] Testar no Windows 11 e em outras versões do Profit
 
 Ideias e problemas são bem-vindos nas
 [issues](https://github.com/RyanGomesTrade/ProfitPro-MCP/issues). Antes de anexar uma imagem ou

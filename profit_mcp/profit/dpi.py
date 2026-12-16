@@ -4,8 +4,9 @@ O Profit 5.0.4.44 não trata DPI ("unaware"): desenha sempre em 100% e o Windows
 imagem. Com o nosso processo também em "unaware", GetWindowRect, PrintWindow e PostMessage
 usam as mesmas coordenadas do Profit e as medidas do código valem em qualquer escala.
 
-Sobra o que é físico: os retângulos do UI Automation e o clique com o mouse de verdade.
-Isso roda dentro de `fisico()`.
+Sobra o clique com o mouse de verdade, que precisa da coordenada física. Ler retângulo do UI
+Automation para clicar ou comparar também é dentro de `fisico()`: ele responde no modo da
+thread, e misturar os dois modos só aparece fora de 100% (visto em 125%).
 """
 from __future__ import annotations
 
@@ -81,8 +82,18 @@ def escala(hwnd: int) -> int:
     return round(x.value * 100 / 96) if not erro and x.value else 100
 
 
-def clicar_real(x: int, y: int, pid: int, trazer: Optional[int] = None):
-    """Clique com o mouse de verdade no ponto físico (x, y), só se ele cair no processo `pid`.
+def _nome_no_ponto(x: int, y: int) -> str:
+    from pywinauto.uia_element_info import UIAElementInfo
+    try:
+        return UIAElementInfo.from_point(x, y).name or ""
+    except Exception:
+        return ""
+
+
+def clicar_real(x: int, y: int, pid: int, trazer: Optional[int] = None, *, esperado: str):
+    """Clique com o mouse de verdade no ponto físico (x, y), só se ele cair no processo `pid`
+    e em cima do controle chamado `esperado`: um erro de coordenada não pode virar clique em
+    outro botão do Profit (regra 4).
 
     Com outra janela por cima, o clique iria para ela: traz `trazer` para a frente e, se
     não adiantar, recusa.
@@ -100,6 +111,9 @@ def clicar_real(x: int, y: int, pid: int, trazer: Optional[int] = None):
         if not no_alvo():
             raise RuntimeError("Há outra janela por cima do Profit: deixe o Profit à vista e "
                                "tente de novo")
+        nome = _nome_no_ponto(x, y)
+        if nome != esperado:
+            raise RuntimeError(f"O ponto calculado não está sobre '{esperado}': não cliquei")
         _user32.SetCursorPos(x, y)
         time.sleep(0.05)
         _user32.mouse_event(0x0002, 0, 0, 0, 0)  # LEFTDOWN

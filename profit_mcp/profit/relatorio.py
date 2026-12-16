@@ -100,7 +100,10 @@ def carteira_do_relatorio(estrategia: str, nomes: Sequence[str],
     """O Relatório de Performance visível está na carteira da estratégia?"""
     from .ocr import ler_texto
     conn = conn or exigir_conexao()
-    combo = _filho(abrir_relatorio(conn), "TAccComboBox")
+    from .automacao import _trazer
+    rel = abrir_relatorio(conn)
+    _trazer(conn, rel)  # coberto por outra janela, o seletor sai preto
+    combo = _filho(rel, "TAccComboBox")
     if not combo:
         return INCERTA, ""
     votos = [comparar_carteira(ler_texto(combo, escala) or "", estrategia, nomes)

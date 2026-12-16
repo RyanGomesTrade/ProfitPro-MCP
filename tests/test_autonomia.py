@@ -163,7 +163,7 @@ def test_escala_do_windows():
 
 def test_clique_real_so_no_profit():
     from profit_mcp.profit.dpi import clicar_real
-    assert _recusa(clicar_real, 5, 5, pid=0)    # nenhum processo tem pid 0: recusa sem clicar
+    assert _recusa(clicar_real, 5, 5, pid=0, esperado="x")    # nenhum processo tem pid 0: recusa sem clicar
 
 
 def test_previsao():
