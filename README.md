@@ -213,7 +213,7 @@ proprietária ([exemplo](profit_mcp/config/local.exemplo.json)).
 - Criar a automação, zerar posição e escolher a conta do relatório continuam com você.
 - Resultado em Replay não garante resultado em conta real.
 
-## 🗺️ Próximos passos
+## 🧭 Próximos passos
 
 - [ ] Retomar um lote interrompido do ponto em que parou
 - [ ] Rodar várias estratégias nos mesmos dias, com um experimento para cada
