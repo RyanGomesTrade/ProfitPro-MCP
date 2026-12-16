@@ -7,7 +7,7 @@
   <img src="https://img.shields.io/badge/python-3.12%2B-4f86c6?style=flat-square&labelColor=141a24" alt="Python 3.12 ou mais novo">
   <img src="https://img.shields.io/badge/windows-10-4f86c6?style=flat-square&labelColor=141a24" alt="Windows 10">
   <img src="https://img.shields.io/badge/profit%20pro-5.0.4.44-4f86c6?style=flat-square&labelColor=141a24" alt="Testado no Profit Pro 5.0.4.44">
-  <img src="https://img.shields.io/badge/MCP-29%20ferramentas-f2b84b?style=flat-square&labelColor=141a24" alt="29 ferramentas MCP">
+  <img src="https://img.shields.io/badge/MCP-31%20ferramentas-f2b84b?style=flat-square&labelColor=141a24" alt="31 ferramentas MCP">
 </p>
 
 <p align="center">
@@ -26,8 +26,8 @@ roda no seu PC e deixa o Claude operar o **Replay** do Profit Pro por você:
 
 > **Você:** Rode a minha estratégia no replay de 08/12 a 10/12 e gere o Excel.
 >
-> **Claude:** *confere que a conta é de Simulador, roda os três pregões em sequência, exporta e
-> importa o relatório de cada um e entrega a planilha com as métricas e a curva de capital.*
+> **Claude:** *confere se está tudo pronto, abre as janelas, roda os três pregões em conta
+> Simulador, importa o relatório de cada um e mostra onde a estratégia ganha e onde perde.*
 
 > [!IMPORTANT]
 > Só funciona em **Replay e Simulador**. O servidor não envia ordens e recusa agir se a conta
@@ -37,6 +37,9 @@ roda no seu PC e deixa o Claude operar o **Replay** do Profit Pro por você:
 
 | | |
 |---|---|
+| 🧭 **Um pedido basta** | O servidor ensina o fluxo ao Claude, conecta sozinho, escolhe pregões e contrato e só chama você para o que é seu |
+| 🩺 **Diagnóstico** | Confere versão, tela, OCR, conta e estratégia antes de começar e diz exatamente o que falta |
+| 🔌 **Continua sem a conversa** | O teste roda num processo próprio: dá para fechar o Claude e perguntar o resultado depois |
 | 📅 **Vários pregões em sequência** | Você passa as datas e ele roda uma a uma, até 10x, importando o resultado de cada dia |
 | 🤖 **Liga e pausa a automação** | Inicia a instância `[R]` da estratégia antes do play e pausa no fim do dia |
 | 📊 **Métricas e Excel** | Taxa de acerto, payoff, fator de lucro, drawdown, sequências e curva de capital |
@@ -53,7 +56,8 @@ flowchart LR
     C <-->|MCP| S[ProfitPro MCP]
     S --> T{Simulador<br/>ou Replay?}
     T -->|não| X[Recusa]
-    T -->|sim| P[Profit Pro<br/>Replay + Automação]
+    T -->|sim| J[Teste em<br/>processo próprio]
+    J --> P[Profit Pro<br/>Replay + Automação]
     P -->|CSV de cada dia| B[(SQLite local)]
     B --> R[Métricas e Excel]
 ```
@@ -99,34 +103,50 @@ claude mcp add profit-mcp -- python -X utf8 -m profit_mcp
 
 1. No Profit, crie a automação da sua estratégia no ativo do Replay, como `[R]WINZ26`, em
    conta **Simulador**.
-2. Abra o painel de **Replay** e o **Relatório de Performance**, com o relatório nessa mesma
-   conta.
+2. Deixe o **Relatório de Performance** nessa mesma conta e o Simulador selecionado na boleta.
 3. Peça ao Claude:
 
 ```text
-Conecte ao Profit e me diga em que modo ele está.
+Está tudo pronto para testar a minha_estrategia no Profit?
 ```
 ```text
-Rode a estratégia minha_estrategia no replay de 10/12/2026 e mostre as métricas.
+Teste a minha_estrategia no último pregão e me diga onde ela ganha e onde perde.
+```
+```text
+Teste a minha_estrategia de 01/12 a 05/12.
 ```
 ```text
 Analise o experimento 1: onde a estratégia perde mais?
 ```
 
-Um pregão inteiro leva cerca de **1 hora** em 10x. Deixe o PC ligado e o Profit aberto. Os
-relatórios ficam em `experimentos/`, só no seu computador.
+Um pregão inteiro leva cerca de **1 hora** em 10x. Deixe o Profit aberto e o Windows
+desbloqueado; o servidor impede o PC de dormir durante o teste. Pode fechar o Claude: para parar
+antes, peça *"cancele o teste"*. Os relatórios ficam em `experimentos/`, só no seu computador.
+
+Alguns passos usam o mouse de verdade por um instante. Evite mexer no Profit enquanto o teste
+começa e termina um dia.
 
 ## 🧰 Ferramentas
 
+<details open>
+<summary><b>Teste num pedido só</b> (4)</summary>
+
+| Ferramenta | O que faz |
+|---|---|
+| `testar_estrategia` | Confere tudo e testa a estratégia do começo ao fim |
+| `profit_diagnostico` | Diz se está pronto, o que falta e quem resolve |
+| `job_status` | Acompanha, com previsão de término, e resume o resultado |
+| `job_cancelar` | Para o teste com segurança |
+
+</details>
+
 <details>
-<summary><b>Replay em lote</b> (5)</summary>
+<summary><b>Replay passo a passo</b> (3)</summary>
 
 | Ferramenta | O que faz |
 |---|---|
 | `profit_replay_lote_iniciar` | Roda vários pregões em sequência |
 | `profit_replay_dia_iniciar` | Roda um pregão do começo ao fim |
-| `job_status` | Mostra o andamento e o resultado de cada dia |
-| `job_cancelar` | Para o lote com segurança |
 | `profit_relatorio_exportar` | Exporta e importa o Relatório de Performance aberto |
 
 </details>
@@ -218,7 +238,8 @@ proprietária ([exemplo](profit_mcp/config/local.exemplo.json)).
 ## 🧭 Próximos passos
 
 - [ ] Contratos de WDO e outros ativos
-- [ ] Diagnóstico de compatibilidade (versão, escala e OCR)
+- [ ] Conferir sozinho se o relatório está na conta da automação
+- [ ] Testar em outras versões do Profit e escalas de tela
 
 Ideias e problemas são bem-vindos nas
 [issues](https://github.com/RyanGomesTrade/ProfitPro-MCP/issues). Antes de anexar uma imagem ou
@@ -228,6 +249,7 @@ CSV, confira se não aparece nada da sua conta.
 
 ```powershell
 python -X utf8 tests/test_seguranca.py   # não precisa do Profit
+python -X utf8 tests/test_autonomia.py   # não precisa do Profit
 python -X utf8 tests/test_fase1.py       # não precisa do Profit
 python -X utf8 tests/test_fase2.py       # Profit aberto
 python -X utf8 tests/test_fase3.py       # Profit aberto

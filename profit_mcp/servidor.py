@@ -1,5 +1,9 @@
 """Profit Pro MCP — Servidor Fase 1+2+3 (arquivos + observação + replay).
 
+Uso autônomo:
+  testar_estrategia     — testa uma estratégia do começo ao fim com um pedido só
+  profit_diagnostico    — confere o ambiente e diz o que falta e quem resolve
+
 Ferramentas Fase 1 (arquivos):
   importar_relatorio    — importa CSV de operações ou candles para um experimento
   listar_experimentos   — lista experimentos no banco
@@ -61,10 +65,48 @@ logging.basicConfig(
 )
 log = logging.getLogger("profit_mcp")
 
+INSTRUCOES = """\
+Controla o Replay do Profit Pro (Nelogica) para testar estratégias em conta Simulador e
+analisar os resultados. Nunca opera conta real.
+
+Para testar uma estratégia:
+1. testar_estrategia(estrategia, inicio, fim). Ela conecta ao Profit, confere tudo, abre as
+   janelas, escolhe pregões e contrato, cria o experimento e começa. Não é preciso chamar
+   profit_conectar, profit_replay_* nem profit_estrategia_* antes.
+2. Se algo faltar, ela devolve a lista com ❌ e a frase "Peça ao usuário". Repasse só esses
+   passos, espere a confirmação e chame de novo. Não tente contornar.
+3. Acompanhe com job_status(esperar=50): a chamada espera uma novidade e informa a previsão.
+   Um pregão leva cerca de 1 h a 10x. O teste roda num processo próprio e continua mesmo que
+   a conversa termine; job_status sem id acha o último.
+4. No fim: analisar(experimento_id) para mostrar onde a estratégia ganha e perde, e
+   gerar_relatorio_excel se o usuário quiser a planilha.
+
+Sem período informado, use o padrão (último pregão). Vários dias: diga ao usuário quanto tempo
+vai levar. Pedido só sobre resultados já importados: listar_experimentos, metricas, comparar e
+analisar, sem tocar no Profit. Algo estranho na tela: profit_diagnostico e profit_screenshot.
+
+Decisões do usuário, nunca suas: aceitar_aviso=True (aviso do Profit sobre o código da
+estratégia) e descartar_replay=True. Zerar posição, trocar de conta, criar automação e cadastrar
+conta permitida são feitos por ele no Profit ou no terminal.
+
+Ao comentar resultados, descreva o que aconteceu no período testado, cite quantos dias e
+operações são e não prometa que se repete nem recomende operar em conta real.
+"""
+
 mcp = FastMCP(
     "Profit Pro MCP",
     version=__version__,
+    instructions=INSTRUCOES,
 )
+
+
+@mcp.prompt()
+def testar(estrategia: str, inicio: str = "", fim: str = "") -> str:
+    """Testa uma estratégia no Replay e explica o resultado."""
+    quando = f" de {inicio} a {fim or inicio}" if inicio else " no último pregão"
+    return (f"Teste a estratégia '{estrategia}' no Replay do Profit{quando} com "
+            "testar_estrategia, acompanhe até o fim com job_status e depois me mostre, com "
+            "analisar, onde ela ganha e onde perde.")
 
 _repo: Optional[Repositorio] = None
 
@@ -737,7 +779,7 @@ def profit_replay_data(data: str) -> str:
     """Define a data do Replay e confere a data mostrada no painel.
 
     Só com o replay sem dados (use profit_replay_finalizar antes). Datas futuras
-    são recusadas; no máximo 200 dias de distância da data atual do painel.
+    são recusadas; no máximo 800 dias de distância da data atual do painel.
 
     Args:
         data: Data no formato dd/mm/aaaa (ex.: '11/12/2026').
@@ -852,6 +894,107 @@ def _sem_job() -> Optional[str]:
     from .jobs.replay_dia import job_ativo
     j = job_ativo()
     return f"❌ Job de replay {j.id} em andamento: use job_status / job_cancelar" if j else None
+
+
+# ── Teste num pedido só ───────────────────────────────────────
+
+@mcp.tool()
+def profit_diagnostico(estrategia: str = "") -> str:
+    """Confere se está tudo pronto para um teste e diz o que falta e quem resolve.
+
+    Conecta ao Profit se preciso, abre o painel de Replay e o Relatório de Performance e
+    confere tela, OCR, conta de simulação e avisos abertos. Com `estrategia`, confere também
+    se ela existe na Automação, com instância [R] em conta Simulador e sem posição.
+    Não inicia nada.
+
+    Args:
+        estrategia: Nome, ou parte do nome, da estratégia (opcional).
+    """
+    from .profit.diagnostico import preparar
+    if recusa := _sem_job():
+        return recusa
+    p = preparar(estrategia)
+    fim = "Pronto para testar." if p.pronto else "Ainda não dá para testar: resolva os itens com ❌."
+    return f"{p.texto()}\n\n{fim}"
+
+
+@mcp.tool()
+def testar_estrategia(estrategia: str, inicio: str = "", fim: str = "", experimento: str = "",
+                      ativo: str = "", velocidade: float = 10, horario_fim: str = "18:30:00",
+                      aceitar_aviso: bool = False, descartar_replay: bool = False,
+                      so_planejar: bool = False) -> str:
+    """Testa uma estratégia no Replay do começo ao fim. É a ferramenta principal.
+
+    Confere o ambiente, abre o que faltar, escolhe os pregões (pula fim de semana e feriado)
+    e o contrato do WIN de cada data, cria o experimento e roda em segundo plano: liga a
+    estratégia, dá play, exporta e importa o relatório de cada dia. Se faltar algo que só o
+    usuário faz, não começa e devolve a lista. Acompanhe com job_status.
+    Só conta de simulação. Cerca de 1 h por pregão a 10x.
+
+    Args:
+        estrategia: Nome, ou parte do nome, da estratégia na Automação do Profit.
+        inicio: Primeiro dia, dd/mm/aaaa. Vazio = último pregão encerrado.
+        fim: Último dia, dd/mm/aaaa. Vazio = só o dia de início.
+        experimento: Nome para guardar o resultado. Vazio = criado a partir da estratégia e datas.
+        ativo: Força um ativo (ex.: WINZ26). Vazio = usa a instância [R] e o contrato da data.
+        velocidade: Multiplicador, até 10.
+        horario_fim: Horário do replay em que cada dia termina (HH:MM:SS).
+        aceitar_aviso: Só com o OK do usuário: segue apesar do aviso do Profit sobre o código.
+        descartar_replay: Só com o OK do usuário: descarta um replay pausado que esteja aberto.
+        so_planejar: Confere tudo e mostra o plano, sem começar.
+    """
+    import re as _re
+
+    from .calendario import periodo
+    from .jobs.replay_dia import iniciar
+    from .profit.diagnostico import preparar
+
+    if recusa := _sem_job():
+        return recusa
+    if not _re.fullmatch(r"\d{2}:\d{2}:\d{2}", horario_fim):
+        return "❌ horario_fim no formato HH:MM:SS"
+    if not 0 < velocidade <= 10:
+        return "❌ velocidade entre 0 e 10"
+    try:
+        dias = periodo(inicio, fim)
+    except RuntimeError as e:
+        return f"❌ {e}"
+
+    p = preparar(estrategia, dias, ativo, descartar_replay)
+    if not p.pronto:
+        return f"{p.texto()}\n\nNão comecei: resolva os itens com ❌ e chame de novo."
+
+    datas = [d.strftime("%d/%m/%Y") for d in dias]
+    nome = _nome_livre(experimento or f"{p.estrategia}_{dias[0]:%Y%m%d}"
+                       + (f"_{dias[-1]:%Y%m%d}" if len(dias) > 1 else ""))
+    from .jobs.replay_dia import _segundos
+    por_dia = max(0, _segundos(horario_fim) - (8 * 3600 + 3300)) / velocidade + 120
+    horas = len(dias) * por_dia / 3600
+    plano = (f"{len(dias)} pregão(ões): {', '.join(datas)}\n"
+             f"Ativos: {', '.join(sorted(set(p.ativos.values())))} | {velocidade:g}x | "
+             f"cerca de {f'{horas:.1f} h' if horas >= 1 else f'{horas * 60:.0f} min'} | experimento '{nome}'")
+    if so_planejar:
+        return f"{p.texto()}\n\n📋 Plano (não iniciado)\n{plano}"
+    unico = set(p.ativos.values())
+    try:
+        _pasta_experimento(nome)
+        job = iniciar(datas, nome, velocidade, horario_fim, True,
+                      estrategias=[p.estrategia], aceitar_aviso=aceitar_aviso,
+                      ativo_replay=unico.pop() if len(unico) == 1 else "auto")
+    except RuntimeError as e:
+        return f"❌ {e}"
+    return (f"{p.texto()}\n\n🚀 Teste iniciado (job {job.id})\n{plano}\n"
+            f"Acompanhe com job_status('{job.id}', esperar=50). Deixe o Profit aberto, sem usar "
+            "o Replay, e o Windows desbloqueado.")
+
+
+def _nome_livre(nome: str) -> str:
+    """Nome de experimento sem operações: repetir o teste no mesmo somaria os dias duas vezes."""
+    usados = {e["nome"] for e in repo().listar_experimentos() if e["total_ops"]}
+    livre, n = nome, 2
+    while livre in usados:
+        livre, n = f"{nome}_{n}", n + 1
+    return livre
 
 
 # ── Fase 3b — Automação de Estratégias ────────────────────────
@@ -970,8 +1113,7 @@ def profit_replay_dia_iniciar(data: str, experimento: str, velocidade: float = 1
     try:
         pasta = _pasta_experimento(experimento)
         exigir_modo_seguro()
-        job = iniciar([data], experimento, velocidade, horario_fim, exportar, pasta,
-                      lambda arq: _importar_export(experimento, arq),
+        job = iniciar([data], experimento, velocidade, horario_fim, exportar,
                       estrategias=_lista(estrategia), ativo_estrategia=ativo_estrategia,
                       aceitar_aviso=aceitar_aviso)
     except RuntimeError as e:
@@ -1026,8 +1168,7 @@ def profit_replay_lote_iniciar(datas: str, experimento: str, estrategias: str = 
     try:
         pasta = _pasta_experimento(experimento)
         exigir_modo_seguro()
-        job = iniciar(dias, experimento, velocidade, horario_fim, exportar, pasta,
-                      lambda arq: _importar_export(experimento, arq),
+        job = iniciar(dias, experimento, velocidade, horario_fim, exportar,
                       estrategias=_lista(estrategias), ativo_estrategia=ativo_estrategia,
                       aceitar_aviso=aceitar_aviso, ativo_replay=ativo_replay)
     except RuntimeError as e:
@@ -1037,12 +1178,59 @@ def profit_replay_lote_iniciar(datas: str, experimento: str, estrategias: str = 
 
 
 @mcp.tool()
-def job_status(job_id: str) -> str:
-    """Estado de um job de replay (status, horário do replay, eventos)."""
-    from .jobs.replay_dia import obter
-    j = obter(job_id)
+async def job_status(job_id: str = "", esperar: int = 0) -> str:
+    """Andamento de um teste: horário do replay, previsão de término e resultado por dia.
+
+    Quando termina, já traz o resumo do resultado e o id do experimento.
+
+    Args:
+        job_id: Id do job. Vazio = o mais recente.
+        esperar: Segundos para aguardar uma novidade antes de responder (até 50). Use 50 para
+            acompanhar sem repetir chamadas.
+    """
+    import asyncio
+    import time as _time
+
+    from .jobs.replay_dia import ATIVOS, obter, ultimo
+    j = obter(job_id) if job_id else ultimo()
     if not j:
-        return f"❌ Job {job_id} não encontrado (jobs vivem só enquanto o servidor roda)"
+        return f"❌ Job {job_id} não encontrado" if job_id else "Nenhum teste rodado ainda"
+    limite = _time.monotonic() + min(max(esperar, 0), 50)
+    antes = len(j.eventos)
+    while j.status in ATIVOS and len(j.eventos) == antes and _time.monotonic() < limite:
+        await asyncio.sleep(1)
+        j = obter(j.id) or j
+    return _texto_job(j)
+
+
+def _previsao(j) -> Optional[str]:
+    """Tempo real que falta, pelo relógio do replay."""
+    from .jobs.replay_dia import _segundos
+    dia = lambda de: max(0, _segundos(j.horario_fim) - de) / j.velocidade
+    pendentes = sum(d.status == "pendente" for d in j.dias)
+    if j.horario and j.status == "rodando":
+        atual = dia(_segundos(j.horario))
+    else:  # o dia ainda não deu play (se nenhum começou, já está entre os pendentes)
+        atual = dia(8 * 3600 + 3300) if any(d.status == "rodando" for d in j.dias) else 0
+    minutos = (atual + pendentes * (dia(8 * 3600 + 3300) + 60)) / 60
+    return f"cerca de {minutos / 60:.1f} h" if minutos >= 90 else f"cerca de {minutos:.0f} min"
+
+
+def _resumo_experimento(nome: str) -> List[str]:
+    r = repo()
+    exp = next((e for e in r.listar_experimentos() if e["nome"] == nome), None)
+    dados = r.dados_metricas(exp["id"]) if exp else []
+    if not dados:
+        return ["  Resultado: nenhuma operação no período"]
+    m = mod_metricas.calcular(dados)
+    return [f"  Resultado: R$ {mod_analise.reais(Decimal(m['resultado_liquido']))} em "
+            f"{m['total_operacoes']} operações e {m['total_dias']} dia(s), acerto "
+            f"{m['taxa_acerto_%']}%, drawdown R$ {mod_analise.reais(Decimal(m['max_drawdown_R$']))}",
+            f"  Próximo passo: analisar({exp['id']}) | gerar_relatorio_excel({exp['id']})"]
+
+
+def _texto_job(j) -> str:
+    from .jobs.replay_dia import ATIVOS
     linhas = [f"Job {j.id}: {j.status}",
               f"  Replay {j.data} a {j.velocidade}x → '{j.experimento}'",
               f"  Horário do replay: {j.horario or '-'} ({j.progresso_replay or '-'})"]
@@ -1060,6 +1248,10 @@ def job_status(job_id: str) -> str:
                           ("Importação", j.resultado_importacao)):
         if valor:
             linhas.append(f"  {rotulo}: {valor}")
+    if j.status in ATIVOS:
+        linhas.append(f"  Falta: {_previsao(j)}")
+    elif any(d.importacao for d in j.dias):
+        linhas += _resumo_experimento(j.experimento)
     linhas.append("  Últimos eventos:")
     linhas += [f"    {e}" for e in j.eventos[-8:]]
     return "\n".join(linhas)
@@ -1067,10 +1259,10 @@ def job_status(job_id: str) -> str:
 
 @mcp.tool()
 def job_cancelar(job_id: str) -> str:
-    """Pede para o job parar: ele pausa o replay e encerra (sem exportar)."""
+    """Pede para o teste parar: ele pausa o replay e a estratégia e encerra sem exportar o dia."""
     from .jobs.replay_dia import cancelar
-    return (f"🛑 Cancelamento pedido para {job_id}" if cancelar(job_id)
-            else f"❌ Job {job_id} não encontrado")
+    return (f"🛑 Cancelamento pedido para {job_id}: confira com job_status" if cancelar(job_id)
+            else f"❌ Job {job_id} não está rodando")
 
 
 def main():

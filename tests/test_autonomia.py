@@ -1,0 +1,143 @@
+"""Testes do uso autônomo. Não precisam do Profit aberto (só Windows)."""
+from __future__ import annotations
+
+import asyncio
+import re
+import sys
+import tempfile
+from datetime import date, datetime, timedelta
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from profit_mcp import servidor
+from profit_mcp.banco.repositorio import Repositorio
+from profit_mcp.calendario import feriados, periodo, pregoes
+from profit_mcp.jobs import replay_dia as jobs
+from profit_mcp.profit.diagnostico import (
+    AVISO, FALTA, OK, Item, Preparo, ativos_dos_dias, escolher_nome)
+
+
+def _recusa(f, *args, **kw):
+    try:
+        f(*args, **kw)
+    except RuntimeError:
+        return True
+    return False
+
+
+def test_calendario():
+    assert len(pregoes(date(2025, 1, 1), date(2025, 12, 31))) == 250
+    assert len(pregoes(date(2024, 1, 1), date(2024, 12, 31))) == 251
+    assert date(2025, 3, 4) in feriados(2025) and date(2025, 6, 19) in feriados(2025)
+    assert date(2026, 11, 20) in feriados(2026) and date(2023, 11, 20) not in feriados(2023)
+
+
+def test_periodo():
+    hoje = date(2026, 12, 14)  # segunda
+    assert periodo(hoje=hoje) == [date(2026, 12, 11)]
+    assert periodo("11/12/2026", hoje=hoje) == [date(2026, 12, 11)]
+    assert periodo("2026-12-04", "2026-12-08", hoje) == [
+        date(2026, 12, 4), date(2026, 12, 7), date(2026, 12, 8)]
+    for args in (("12/12/2026", ""), ("14/12/2026", ""), ("08/12/2026", "04/12/2026"),
+                 ("31/02/2026", "")):
+        assert _recusa(periodo, *args, hoje), args
+
+
+def test_escolher_estrategia():
+    nomes = ["iv_market_maker_v2", "iv_market_maker_v3", "Canal"]
+    assert escolher_nome("iv_market_maker_v2", nomes) == "iv_market_maker_v2"
+    assert escolher_nome("Market Maker V3", nomes) == "iv_market_maker_v3"
+    assert escolher_nome("canal", nomes) == "Canal"
+    for ruim in ("market maker", "inexistente", "", "  "):
+        assert _recusa(escolher_nome, ruim, nomes), ruim
+
+
+def test_ativo_de_cada_dia():
+    dias = [date(2025, 12, 17), date(2025, 12, 18)]
+    assert list(ativos_dos_dias("WINZ26", dias).values()) == ["WINZ25", "WING26"]
+    assert set(ativos_dos_dias("WDOF27", dias).values()) == {"WDOF27"}
+
+
+def test_preparo():
+    p = Preparo([Item("a", OK), Item("b", AVISO, "x")])
+    assert p.pronto
+    p.itens.append(Item("c", FALTA, "y", "abrir o Profit"))
+    assert not p.pronto and "Peça ao usuário: abrir o Profit" in p.texto()
+
+
+def _job(**kw):
+    return jobs.EstadoJob(**{**dict(id="0123abcd", data="15/12/2026", experimento="e",
+                                    velocidade=10, horario_fim="18:30:00", exportar=True,
+                                    dias=[jobs.ResultadoDia("15/12/2026")]), **kw})
+
+
+def test_job_em_arquivo():
+    original = jobs.PASTA_JOBS
+    with tempfile.TemporaryDirectory() as tmp:
+        jobs.PASTA_JOBS = Path(tmp)
+        try:
+            assert jobs.ultimo() is None and jobs.job_ativo() is None
+            assert jobs.obter("../x") is None and jobs.obter("ffffffff") is None
+            j = _job()
+            jobs.registrar(j)
+            assert jobs.obter(j.id).dias[0].data == "15/12/2026"
+            assert jobs.job_ativo().id == j.id               # nascendo: ainda conta
+            j.inicio = (datetime.now() - timedelta(hours=1)).isoformat(timespec="seconds")
+            jobs.registrar(j)
+            assert jobs.obter(j.id).status == "interrompido"  # processo morreu
+            assert jobs.job_ativo() is None and not jobs.cancelar(j.id)
+            import os
+            j.pid, j.status = os.getpid(), "rodando"
+            jobs.registrar(j)
+            assert jobs.obter(j.id).status == "rodando"
+            assert not jobs._cancelar[j.id].is_set()
+            assert jobs.cancelar(j.id) and jobs._cancelar[j.id].is_set()
+            j.status = "erro"
+            jobs.registrar(j)
+            assert jobs.ultimo().id == j.id and jobs.ultimo(com_horario=True) is None
+        finally:
+            jobs.PASTA_JOBS = original
+
+
+def test_previsao():
+    dias = [jobs.ResultadoDia("a", "rodando"), jobs.ResultadoDia("b")]
+    j = _job(status="rodando", horario="17:30:00", dias=dias)
+    assert servidor._previsao(j) == "cerca de 64 min"       # 6 min do dia + 57,5 + 1
+    j.dias = [jobs.ResultadoDia("a")]
+    j.status, j.horario = "iniciando", None
+    assert servidor._previsao(j) == "cerca de 58 min"       # não conta o dia duas vezes
+
+
+def test_experimento_novo_nao_soma_com_antigo():
+    antigo = servidor._repo
+    with tempfile.TemporaryDirectory() as tmp:
+        r = servidor._repo = Repositorio(Path(tmp) / "t.db")
+        try:
+            assert servidor._nome_livre("x") == "x"
+            imp = r.registrar_importacao(r.criar_experimento("x"), "a", "l", "f", "", 1, 0)
+            r.inserir_operacoes(imp, [dict(
+                linha=1, data="2026-12-01", entrada=None, saida=None, ativo=None, lado=None,
+                qtd=None, preco_entrada=None, preco_saida=None, resultado="1", custos="0",
+                observacao="")])
+            assert servidor._nome_livre("x") == "x_2"
+        finally:
+            r.close()
+            servidor._repo = antigo
+
+
+def test_instrucoes_citam_ferramentas_que_existem():
+    nomes = {t.name for t in asyncio.run(servidor.mcp.list_tools())}
+    citadas = set(re.findall(r"\b(?:testar|job|listar|gerar|profit)_[a-z_]*[a-z]\b",
+                             servidor.INSTRUCOES))
+    assert {"testar_estrategia", "job_status", "analisar"} <= nomes
+    soltas = {c for c in citadas if c not in nomes and not any(n.startswith(c) for n in nomes)}
+    assert not soltas, soltas
+
+
+if __name__ == "__main__":
+    for nome, f in list(globals().items()):
+        if nome.startswith("test_"):
+            f()
+            print(f"  OK {nome[5:]}")
+    print("Autonomia: todos os testes passaram.")

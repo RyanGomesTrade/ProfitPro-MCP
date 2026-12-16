@@ -164,17 +164,52 @@ def _abrir_pelo_menu(conn: ConexaoProfit):
                  if e.window_text() == "Estratégias"), None)
     if not menu:
         raise RuntimeError("Menu 'Estratégias' não encontrado na barra do Profit")
-    menu.click_input()  # TTBX: o popup não abre por mensagem nem por UIA expand
+    # TTBX: o popup não abre por mensagem nem por UIA expand, e às vezes o primeiro
+    # clique só ativa a barra
+    popup = _popup_menu(conn)
+    for _ in range(3):
+        if popup:
+            break
+        menu.click_input()
+        popup = _esperar(lambda: _popup_menu(conn), 1.5, 0.2)
+    if not popup:
+        raise RuntimeError("O menu 'Estratégias' não abriu")
+
+    px, py, pr, pb = _retangulo(popup)
 
     def item():
-        for e in principal.descendants(control_type="MenuItem"):
-            if e.window_text() == "Automação de Estratégias":
-                return e
+        # só dentro do popup: a barra inferior tem um botão com o mesmo nome
+        for raiz in (UIAWrapper(UIAElementInfo(popup)), principal):
+            for e in raiz.descendants(control_type="MenuItem"):
+                if e.window_text() == "Automação de Estratégias":
+                    c = e.rectangle().mid_point()
+                    if px <= c.x < pr and py <= c.y < pb:
+                        return e
         return None
     alvo = _esperar(item, 4)
     if not alvo:
         raise RuntimeError("Item 'Automação de Estratégias' não apareceu no menu")
     alvo.invoke()
+
+
+def _retangulo(h: int) -> Tuple[int, int, int, int]:
+    r = ctypes.wintypes.RECT()
+    _user32.GetWindowRect(h, ctypes.byref(r))
+    return r.left, r.top, r.right, r.bottom
+
+
+def _popup_menu(conn: ConexaoProfit) -> Optional[int]:
+    """Menu suspenso aberto do Profit (janela de topo TTBXPopupWindow)."""
+    from .conector import pid_da_janela
+    achados: List[int] = []
+
+    def cb(h, _):
+        if (_classe(h) == "TTBXPopupWindow" and _user32.IsWindowVisible(h)
+                and pid_da_janela(h) == conn.pid):
+            achados.append(h)
+        return True
+    _user32.EnumWindows(_ENUM(cb), 0)
+    return achados[0] if achados else None
 
 
 # ── leitura da grade ──────────────────────────────────────────

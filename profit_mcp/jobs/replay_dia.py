@@ -1,7 +1,8 @@
 """Job: rodar um ou mais dias de Replay sem intervenção e exportar o relatório.
 
-Roda numa thread do servidor; a ferramenta *_iniciar devolve logo o job_id.
-O estado vai para experimentos/jobs/<id>.json a cada passo.
+Roda num processo próprio (trabalhador.py): fechar o Claude não mata o teste. A
+ferramenta *_iniciar devolve logo o job_id. O estado vai para experimentos/jobs/<id>.json
+a cada passo e o pedido de cancelamento é o arquivo <id>.cancelar ao lado.
 
 Por dia: (finaliza o dia anterior) → data → Requisitar → liga as estratégias →
 play → horário de fim → pausa replay e estratégias → exporta → importa só as
@@ -13,10 +14,14 @@ from __future__ import annotations
 
 import json
 import logging
+import os
+import re
+import subprocess
+import sys
 import threading
 import time
 import uuid
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields
 from datetime import datetime
 from pathlib import Path
 from typing import Callable, Dict, List, Optional
@@ -80,36 +85,122 @@ class EstadoJob:
     inicio: str = field(default_factory=lambda: datetime.now().isoformat(timespec="seconds"))
     fim: Optional[str] = None
     eventos: List[str] = field(default_factory=list)
+    pid: Optional[int] = None         # processo do trabalhador
+    pid_profit: Optional[int] = None  # instância fixa (regra 2)
 
 
-_jobs: Dict[str, EstadoJob] = {}
-_cancelar: Dict[str, threading.Event] = {}
+ATIVOS = ("iniciando", "carregando", "rodando", "exportando")
+TEMPO_PARA_NASCER = 60  # s até o trabalhador gravar o pid
+
+
+class _Cancelamento:
+    """Pedido de cancelamento por arquivo: atravessa processos."""
+
+    def __init__(self, job_id: str):
+        self.arquivo = PASTA_JOBS / f"{job_id}.cancelar"
+
+    def is_set(self) -> bool:
+        return self.arquivo.exists()
+
+    def set(self):
+        self.arquivo.touch()
+
+
+_cancelar: Dict[str, _Cancelamento] = {}
 _lock = threading.Lock()
 
 
-def job_ativo() -> Optional[EstadoJob]:
-    with _lock:
-        return next((j for j in _jobs.values()
-                     if j.status in ("iniciando", "carregando", "rodando", "exportando")), None)
+def registrar(job: EstadoJob):
+    _cancelar[job.id] = _Cancelamento(job.id)
+    _salvar(job)
+
+
+def falhar(job: EstadoJob, e: Exception):
+    job.status, job.erro = "erro", f"{type(e).__name__}: {e}"
+    job.fim = datetime.now().isoformat(timespec="seconds")
+    _evento(job, f"erro: {job.erro}")
+
+
+def ler(job_id: str) -> Optional[EstadoJob]:
+    """Estado gravado, como está no arquivo."""
+    if not re.fullmatch(r"[0-9a-f]{8}", job_id):
+        return None
+    arq = PASTA_JOBS / f"{job_id}.json"
+    for _ in range(5):  # o trabalhador pode estar trocando o arquivo agora
+        try:
+            d = json.loads(arq.read_text(encoding="utf-8"))
+            break
+        except FileNotFoundError:
+            return None
+        except (PermissionError, ValueError):
+            time.sleep(0.1)
+    else:
+        return None
+    so = lambda classe, x: {k: v for k, v in x.items() if k in {f.name for f in fields(classe)}}
+    d["dias"] = [ResultadoDia(**so(ResultadoDia, x)) for x in d.get("dias", [])]
+    try:
+        return EstadoJob(**so(EstadoJob, d))
+    except TypeError:  # arquivo de uma versão antiga, sem campos obrigatórios
+        return None
+
+
+def _vivo(pid: Optional[int]) -> bool:
+    if not pid:
+        return False
+    from ..profit.conector import _executavel
+    return "python" in os.path.basename(_executavel(pid)).lower()
 
 
 def obter(job_id: str) -> Optional[EstadoJob]:
-    with _lock:
-        return _jobs.get(job_id)
+    """Estado do job; se o processo morreu no meio, status "interrompido"."""
+    job = ler(job_id)
+    if job is None or job.status not in ATIVOS or _vivo(job.pid):
+        return job
+    idade = (datetime.now() - datetime.fromisoformat(job.inicio)).total_seconds()
+    if not job.pid and idade < TEMPO_PARA_NASCER:
+        return job
+    job.status = "interrompido"
+    job.erro = ("o processo do teste terminou sem concluir (PC desligado ou reiniciado?). "
+                "O replay e a estratégia podem ter ficado ligados no Profit")
+    return job
+
+
+def _recentes() -> List[str]:
+    if not PASTA_JOBS.exists():
+        return []
+    arqs = sorted(PASTA_JOBS.glob("*.json"), key=lambda a: a.stat().st_mtime, reverse=True)
+    return [a.stem for a in arqs]
+
+
+def ultimo(com_horario: bool = False) -> Optional[EstadoJob]:
+    return next((j for i in _recentes()
+                 if (j := obter(i)) and (j.horario or not com_horario)), None)
+
+
+def job_ativo() -> Optional[EstadoJob]:
+    # o ativo regrava o arquivo a cada poucos segundos: está sempre entre os mais recentes
+    return next((j for i in _recentes()[:5] if (j := obter(i)) and j.status in ATIVOS), None)
 
 
 def cancelar(job_id: str) -> bool:
-    ev = _cancelar.get(job_id)
-    if not ev:
+    job = obter(job_id)
+    if not job or job.status not in ATIVOS:
         return False
-    ev.set()
+    _Cancelamento(job_id).set()
     return True
 
 
 def _salvar(job: EstadoJob):
     PASTA_JOBS.mkdir(parents=True, exist_ok=True)
-    (PASTA_JOBS / f"{job.id}.json").write_text(
-        json.dumps(asdict(job), ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp = PASTA_JOBS / f"{job.id}.tmp"
+    tmp.write_text(json.dumps(asdict(job), ensure_ascii=False, indent=2), encoding="utf-8")
+    for tentativa in range(10):  # quem lê segura o arquivo por um instante no Windows
+        try:
+            os.replace(tmp, PASTA_JOBS / f"{job.id}.json")
+            return
+        except PermissionError:
+            time.sleep(0.1)
+    log.warning("job %s: não consegui gravar o estado", job.id)
 
 
 def _evento(job: EstadoJob, texto: str):
@@ -119,13 +210,11 @@ def _evento(job: EstadoJob, texto: str):
 
 
 def iniciar(datas: List[str], experimento: str, velocidade: float, horario_fim: str,
-            exportar: bool, pasta: Path, importar: Callable[[Path], str],
+            exportar: bool,
             estrategias: Optional[List[str]] = None, ativo_estrategia: str = "",
             aceitar_aviso: bool = False, ativo_replay: str = "") -> EstadoJob:
-    """Dispara a thread. Os CSVs vão para `pasta`; `importar` grava no banco."""
-    ativo = job_ativo()
-    if ativo:
-        raise RuntimeError(f"Já há um job de replay rodando ({ativo.id})")
+    """Dispara o processo do job. Exige conexão: o job usa essa mesma instância."""
+    from ..profit.conector import exigir_conexao
     if not datas:
         raise RuntimeError("Informe ao menos uma data")
     if len(set(datas)) != len(datas):
@@ -135,14 +224,61 @@ def iniciar(datas: List[str], experimento: str, velocidade: float, horario_fim: 
                     datas=list(datas), estrategias=list(estrategias or []),
                     ativo_estrategia=ativo_estrategia, aceitar_aviso=aceitar_aviso,
                     ativo_replay=ativo_replay.strip(),
-                    dias=[ResultadoDia(d) for d in datas])
+                    dias=[ResultadoDia(d) for d in datas],
+                    pid_profit=exigir_conexao().pid)
     with _lock:
-        _jobs[job.id] = job
-        _cancelar[job.id] = threading.Event()
-    _salvar(job)
-    threading.Thread(target=_rodar, args=(job, pasta, importar), daemon=True,
-                     name=f"replay-dia-{job.id}").start()
+        ativo = job_ativo()
+        if ativo:
+            raise RuntimeError(f"Já há um job de replay rodando ({ativo.id})")
+        _salvar(job)
+    try:
+        _abrir_processo(job.id)
+    except OSError as e:
+        falhar(job, e)
+        raise RuntimeError(f"Não consegui iniciar o processo do job: {e}")
+    if not _esperar_nascer(job.id):
+        falhar(job, RuntimeError("o processo do teste não respondeu"))
+        raise RuntimeError("O processo do teste não iniciou: veja experimentos/jobs/"
+                           f"{job.id}.log")
     return job
+
+
+def _abrir_processo(job_id: str):
+    """Abre o trabalhador fora do "job object" do cliente MCP, que ao fechar mata todos os
+    filhos: o teste leva horas e precisa continuar. Quem o para é job_cancelar."""
+    raiz = str(Path(__file__).resolve().parent.parent.parent)
+    args = ["-X", "utf8", "-m", "profit_mcp.jobs.trabalhador", job_id]
+    flags = (subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
+             | subprocess.CREATE_BREAKAWAY_FROM_JOB)
+    try:
+        subprocess.Popen([sys.executable, *args], cwd=raiz, stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         creationflags=flags, close_fds=True)
+        return
+    except PermissionError:
+        pass  # o cliente não deixa sair: pede ao Explorer do próprio usuário
+    import pythoncom
+    import win32com.client
+    pythoncom.CoInitialize()
+    try:
+        mesa = win32com.client.Dispatch("Shell.Application").Windows().FindWindowSW(
+            0, 0, 8, 0, 1)  # SWC_DESKTOP, SWFO_NEEDDISPATCH
+        mesa.Document.Application.ShellExecute(
+            sys.executable, subprocess.list2cmdline(args), raiz, "open", 0)
+    except Exception as e:
+        raise OSError(f"o Windows não abriu o processo do teste ({type(e).__name__})")
+    finally:
+        pythoncom.CoUninitialize()
+
+
+def _esperar_nascer(job_id: str) -> bool:
+    fim = time.time() + TEMPO_PARA_NASCER
+    while time.time() < fim:
+        j = ler(job_id)
+        if j and (j.pid or j.status not in ATIVOS):
+            return True
+        time.sleep(0.3)
+    return False
 
 
 def _rodar(job: EstadoJob, pasta: Path, importar: Callable[[Path], str]):
@@ -355,7 +491,7 @@ def _rodar_dia(job: EstadoJob, dia: ResultadoDia, pasta: Path,
     from ..profit.relatorio import exportar_operacoes
     from ..profit.replay import (
         CARREGANDO, definir_data, definir_velocidade, ler_estado_replay,
-        replay_pause, replay_play, requisitar_replay,
+        replay_pause, replay_play, requisitar_insistindo,
     )
 
     cancel = _cancelar[job.id]
@@ -372,7 +508,7 @@ def _rodar_dia(job: EstadoJob, dia: ResultadoDia, pasta: Path,
     _evento(job, f"data definida {job.data}")
 
     job.status = "carregando"
-    estado = requisitar_replay()
+    estado = requisitar_insistindo(lambda t: _evento(job, t))
     while estado.progresso == CARREGANDO:
         if cancel.is_set():
             _evento(job, "cancelado durante o carregamento")
@@ -386,9 +522,11 @@ def _rodar_dia(job: EstadoJob, dia: ResultadoDia, pasta: Path,
         _exigir_sem_posicao(job)
         for nome in job.estrategias:
             r = iniciar_estrategia(nome, job.ativo_estrategia, job.aceitar_aviso)
-            if r.aviso_recusado:
-                raise RuntimeError(f"Estratégia {nome} não iniciada, o Profit avisou "
-                                   f"(respondi Não): {r.aviso_recusado}")
+            if r.aviso_recusado:  # o mesmo código daria o mesmo aviso em todos os dias
+                raise LoteInterrompido(f"Estratégia {nome} não iniciada, o Profit avisou "
+                                       f"(respondi Não): {r.aviso_recusado} "
+                                       "Para seguir mesmo assim, o usuário precisa decidir "
+                                       "(aceitar_aviso=True)")
             _evento(job, f"estratégia {nome} {r.ativo} {r.periodo}: {r.status}")
 
     replay_play()
@@ -402,6 +540,8 @@ def _rodar_dia(job: EstadoJob, dia: ResultadoDia, pasta: Path,
         if cancel.is_set():
             replay_pause()
             _pausar_estrategia(job)
+            estado = ler_estado_replay()
+            job.horario, job.progresso_replay = estado.horario, estado.progresso
             _evento(job, f"cancelado em {job.horario}")
             return False
         caixa = _caixa_aberta()

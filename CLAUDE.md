@@ -29,8 +29,18 @@ Para rodar o servidor: `python -X utf8 -m profit_mcp`
 - `profit_mcp/banco/` — SQLite
 - `profit_mcp/profit/` — conector, estado, captura, DDE, replay
 - `profit_mcp/config/local.json` — contas permitidas e pastas bloqueadas (fora do git)
-- `tests/` — testes Fase 1, 2 e 3 e `test_seguranca.py` (este roda sem o Profit)
+- `tests/` — testes Fase 1, 2 e 3 ; `test_seguranca.py` e `test_autonomia.py` rodam sem o Profit
 - `experimentos/` — banco, screenshots e exports Excel
+
+## Uso autônomo
+
+- `testar_estrategia` — ferramenta principal: confere tudo, abre janelas, escolhe pregões
+  (`calendario.py`) e contrato, cria o experimento e roda. `so_planejar` não inicia
+- `profit_diagnostico` — as mesmas checagens sem iniciar (`profit/diagnostico.py`); cada ❌ que
+  depende do usuário sai com "Peça ao usuário: ..."
+- `INSTRUCOES` em `servidor.py` vão para qualquer cliente MCP: mudou o fluxo, mude lá também
+- `exigir_conexao` conecta sozinho na 1ª vez se só houver um Profit; se ele fechar, não troca
+- `aceitar_aviso` e `descartar_replay` são decisões do usuário
 
 ## Ferramentas MCP (Fase 1 — Arquivos)
 
@@ -63,9 +73,15 @@ Para rodar o servidor: `python -X utf8 -m profit_mcp`
 - `profit_replay_velocidade` — `valor` (multiplicador alvo, máx. 10x) ou `passos` (±cliques em ⏩/⏪)
 - `profit_relatorio_exportar` — exporta a aba aberta do Relatório de Performance para
   `experimentos/<exp>/`, tira as linhas Conta/Titular e importa no banco
-- `profit_replay_dia_iniciar` — job em thread: data → Requisitar → Play → acompanha o
+- `profit_replay_dia_iniciar` — job: data → Requisitar → Play → acompanha o
   relógio até o fim → pausa → exporta/importa. Devolve `job_id` na hora
-- `job_status` / `job_cancelar` — acompanham e param o job (estado em `experimentos/jobs/`)
+- `job_status` / `job_cancelar` — acompanham e param o job (estado em `experimentos/jobs/`).
+  `job_status(esperar=50)` aguarda novidade; sem id, o mais recente
+
+Job = processo próprio (`jobs/trabalhador.py`), aberto fora do job object do cliente MCP (que
+mata os filhos ao fechar): tenta breakaway e, se negado, pede ao Explorer. Comunicação só por
+arquivo: `<id>.json` (estado), `<id>.cancelar` (pedido), `<id>.log`. Processo morto no meio vira
+status "interrompido". Lá dentro o job roda numa thread: a principal já tem outro modo de COM.
 
 ## Ferramentas MCP (Automação de Estratégias)
 
@@ -87,7 +103,8 @@ Posição aberta no fim (Fechamento "-") não é importada: vira aviso. CSV do P
 
 Janela: menu Estratégias → Automação de Estratégias → "Todas Automações" (TAutomationList,
 TGridView desenhada à mão: lida por OCR com posição, `ocr.ler_palavras`). O menu da barra só
-abre com clique real do mouse (único passo que move o cursor). A coluna Conta nunca sai do
+abre com clique real do mouse, às vezes no 2º clique; procurar o item só dentro do popup (a
+barra inferior tem botão com o mesmo nome). Play/pausa e troca de ativo também usam o mouse. A coluna Conta nunca sai do
 OCR. Criar a automação no ativo do Replay ([R]WINZ26) é passo humano.
 
 Enquanto um job roda, as ferramentas manuais de replay, estratégia e exportação recusam.
@@ -122,7 +139,7 @@ Antes de ligar as estratégias de cada dia o job confere a Posição da instânc
 (`tem_posicao`): posição herdada ("2 C", botão Zerar) também para o lote — zerar é passo
 humano. Com posição aberta a linha é desenhada diferente (ativo cortado, status só "II") e o
 OCR pode nem achar a instância [R]. "Não foi possível requisitar o replay" (caixa com OK)
-aparece às vezes; rodar o dia de novo funcionou.
+aparece às vezes e é passageiro: `requisitar_insistindo` fecha e tenta 3 vezes.
 
 Anos anteriores: o Replay só tem dados do contrato que era negociado na data (WINZ26 carrega
 de jun/2026 em diante; 12/12/2025 precisa de WINZ25, 12/12/2024 de WINZ24 — testado).

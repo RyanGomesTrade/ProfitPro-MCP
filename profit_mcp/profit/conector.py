@@ -145,6 +145,13 @@ def listar_instancias() -> List[Dict[str, object]]:
     return resultados
 
 
+def _sem_bloqueadas(instancias: List[Dict[str, object]]) -> List[Dict[str, object]]:
+    from .contas import carregar, pasta_bloqueada
+    cfg = carregar()
+    return [i for i in instancias if not pasta_bloqueada(_executavel(i["pid"]), cfg)] \
+        or instancias  # todas bloqueadas: conectar() recusa com o motivo
+
+
 def conectar(pid: Optional[int] = None, titulo: Optional[str] = None) -> ConexaoProfit:
     """Conecta a uma instância do Profit Pro.
 
@@ -165,8 +172,8 @@ def conectar(pid: Optional[int] = None, titulo: Optional[str] = None) -> Conexao
         alvo = next((i for i in instancias if titulo.lower() in i["titulo"].lower()), None)
         if not alvo:
             raise RuntimeError(f"Profit com título contendo '{titulo}' não encontrado")
-    elif len(instancias) == 1:
-        alvo = instancias[0]
+    elif len(livres := _sem_bloqueadas(instancias)) == 1:
+        alvo = livres[0]
     else:
         nomes = ", ".join(f"PID {i['pid']}: {i['titulo']}" for i in instancias)
         raise RuntimeError(
@@ -204,8 +211,15 @@ def conexao_atual() -> Optional[ConexaoProfit]:
 
 
 def exigir_conexao() -> ConexaoProfit:
-    if _conexao_ativa is None or not _conexao_ativa.conectado():
-        raise RuntimeError("Não conectado ao Profit. Use profit_conectar primeiro.")
+    """Conexão atual. Na primeira vez conecta sozinho, se só houver um Profit possível.
+
+    Se a instância em uso fechou, não troca por outra sozinho (regra 2).
+    """
+    if _conexao_ativa is None:
+        return conectar()
+    if not _conexao_ativa.conectado():
+        raise RuntimeError("O Profit conectado foi fechado. Use profit_conectar para "
+                           "escolher a instância de novo.")
     return _conexao_ativa
 
 

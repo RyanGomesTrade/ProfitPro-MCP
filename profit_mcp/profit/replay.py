@@ -536,6 +536,41 @@ def requisitar_replay(conn: Optional[ConexaoProfit] = None, timeout: float = 25.
     return estado
 
 
+AVISO_REQUISITAR = "possível requisitar o replay"
+
+
+def fechar_aviso_requisitar(conn: ConexaoProfit) -> bool:
+    """Fecha a caixa "Não foi possível requisitar o replay" (só tem OK). Outra caixa: não
+    toca (regra 8)."""
+    from .automacao import _caixas, _clicar_palavra_caixa
+    from .ocr import ler_texto
+    caixas = _caixas(conn)
+    if len(caixas) != 1:
+        return False
+    if AVISO_REQUISITAR not in " ".join((ler_texto(caixas[0]) or "").lower().split()):
+        return False
+    _clicar_palavra_caixa(caixas[0], "OK")
+    time.sleep(1.0)
+    return not _caixas(conn)
+
+
+def requisitar_insistindo(avisar=lambda texto: None, conn: Optional[ConexaoProfit] = None,
+                          tentativas: int = 3, pausa: float = 15.0) -> EstadoReplay:
+    """Requisitar, tentando de novo quando o Profit responde "Não foi possível requisitar
+    o replay": a falha é passageira. Sem essa caixa, o erro sobe na hora."""
+    conn = conn or exigir_conexao()
+    for n in range(1, tentativas + 1):
+        try:
+            return requisitar_replay(conn)
+        except RuntimeError:
+            if not fechar_aviso_requisitar(conn):
+                raise
+            avisar(f"o Profit não conseguiu requisitar (tentativa {n} de {tentativas})")
+        if n < tentativas:
+            time.sleep(pausa)
+    raise RuntimeError(f"O Profit não conseguiu requisitar o dia em {tentativas} tentativas")
+
+
 def finalizar_replay(conn: Optional[ConexaoProfit] = None) -> EstadoReplay:
     """Clica 'Finalizar' e confirma 'Sim' na caixa 'Parar o replay atual?'.
 
@@ -805,7 +840,7 @@ def definir_data(data: str, conn: Optional[ConexaoProfit] = None) -> str:
 
 MAX_DIAS_DATA = 800  # ~0,1 s por tecla (dois anos ≈ 80 s)
 
-_RE_TICKER = re.compile(r"[A-Z]{3,6}[A-Z]?\d{2}|[A-Z]{3,6}\$N?")
+_RE_TICKER = re.compile(r"[A-Z]{3,7}\d{0,2}|[A-Z]{3,6}\$N?")
 _MESES_WIN = {2: "G", 4: "J", 6: "M", 8: "Q", 10: "V", 12: "Z"}
 
 
