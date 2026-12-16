@@ -114,6 +114,39 @@ def test_job_em_arquivo():
             jobs.PASTA_JOBS = original
 
 
+def test_instancia_nao_passa_para_a_estrategia_de_cima():
+    from profit_mcp.profit.automacao import Automacao, Instancia, _seguidas
+    inst = lambda y: Instancia("[R]WINZ26", "10 seg", True, True, "Pausado", y)
+    ys = lambda pai, *linhas: [i.y for i in _seguidas(
+        Automacao("a", pai, None, [inst(y) for y in linhas]))]
+    assert ys(398, 442, 473) == [442, 473]
+    assert ys(398, 442, 473, 546, 578) == [442, 473]   # nome da seguinte não lido
+    assert ys(398, 473) == [473]                       # 1ª instância não lida
+    assert ys(398, 482) == []                          # linha fechada; instância é de outra
+
+
+def test_alerta_quando_nao_pausa():
+    from profit_mcp.profit import automacao
+    original, pasta = automacao.pausar_estrategia, jobs.PASTA_JOBS
+    def falha(*a, **k):
+        raise RuntimeError("x")
+    with tempfile.TemporaryDirectory() as tmp:
+        jobs.PASTA_JOBS = Path(tmp)
+        try:
+            j = _job(estrategias=["robo"], status="concluido")
+            automacao.pausar_estrategia = falha
+            jobs._pausar_estrategia(j, tentativas=1)
+            assert len(j.alertas) == 1 and "LIGADA" in j.alertas[0]
+            t = servidor._texto_job(jobs.ler(j.id))
+            assert "concluido com alerta" in t and "ATENÇÃO" in t
+            automacao.pausar_estrategia = lambda *a, **k: automacao.ResultadoAcao(
+                "robo", "WINZ26", "", "Pausado")
+            jobs._pausar_estrategia(j)
+            assert j.alertas == []                     # conseguiu depois: some
+        finally:
+            automacao.pausar_estrategia, jobs.PASTA_JOBS = original, pasta
+
+
 def test_previsao():
     dias = [jobs.ResultadoDia("a", "rodando"), jobs.ResultadoDia("b")]
     j = _job(status="rodando", horario="17:30:00", dias=dias)

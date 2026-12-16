@@ -85,6 +85,7 @@ class EstadoJob:
     inicio: str = field(default_factory=lambda: datetime.now().isoformat(timespec="seconds"))
     fim: Optional[str] = None
     eventos: List[str] = field(default_factory=list)
+    alertas: List[str] = field(default_factory=list)  # o usuário precisa saber
     pid: Optional[int] = None         # processo do trabalhador
     pid_profit: Optional[int] = None  # instância fixa (regra 2)
 
@@ -310,15 +311,28 @@ def _pausar_seguro(job: Optional["EstadoJob"] = None):
         _pausar_estrategia(job)
 
 
-def _pausar_estrategia(job: "EstadoJob"):
-    """Pausa as instâncias que o job iniciou (sem zerar posição)."""
+def _pausar_estrategia(job: "EstadoJob", tentativas: int = 3):
+    """Pausa as instâncias que o job iniciou (sem zerar posição). Se não conseguir, deixa
+    um alerta: estratégia ligada não pode passar por "tudo certo"."""
     from ..profit.automacao import pausar_estrategia
     for nome in job.estrategias:
-        try:
-            r = pausar_estrategia(nome, job.ativo_estrategia)
-            _evento(job, f"estratégia {nome}: {r.status}")
-        except Exception as e:
-            _evento(job, f"não pausou {nome}: {type(e).__name__}: {e}")
+        alerta = f"a estratégia {nome} pode ter ficado LIGADA no Replay: pause no Profit"
+        for n in range(1, tentativas + 1):
+            try:
+                r = pausar_estrategia(nome, job.ativo_estrategia)
+                if alerta in job.alertas:
+                    job.alertas.remove(alerta)
+                _evento(job, f"estratégia {nome}: {r.status}")
+                break
+            except Exception as e:
+                _evento(job, f"não pausou {nome} (tentativa {n} de {tentativas}): "
+                             f"{type(e).__name__}: {e}")
+                if n < tentativas:
+                    time.sleep(2)
+        else:
+            if alerta not in job.alertas:
+                job.alertas.append(alerta)
+                _salvar(job)
 
 
 def filtrar_dia(origem: Path, data: str, destino: Path) -> tuple:
@@ -413,6 +427,8 @@ def _executar(job: EstadoJob, pasta: Path, importar: Callable[[Path], str]):
             return
         dia.status = "concluido"
         seguidas = 0
+        if job.alertas and n + 1 < len(job.dias):
+            raise LoteInterrompido("; ".join(job.alertas) + ". Os dias seguintes não rodaram")
 
     job.status = "concluido"
     erros = sum(1 for d in job.dias if d.status == "erro")

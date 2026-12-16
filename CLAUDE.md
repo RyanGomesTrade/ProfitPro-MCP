@@ -78,6 +78,11 @@ Para rodar o servidor: `python -X utf8 -m profit_mcp`
 - `job_status` / `job_cancelar` — acompanham e param o job (estado em `experimentos/jobs/`).
   `job_status(esperar=50)` aguarda novidade; sem id, o mais recente
 
+Estratégia que o job não conseguiu pausar (3 tentativas) vira `alertas` no job: o status sai
+"com alerta" e o lote não passa para o dia seguinte. O contador de instâncias da linha-pai muda
+quando há uma executando: não usar para saber se a linha está aberta (`_subir_linha` rola antes
+de clicar na seta). Instância longe demais da linha-pai é de outra estratégia (`_seguidas`).
+
 Job = processo próprio (`jobs/trabalhador.py`), aberto fora do job object do cliente MCP (que
 mata os filhos ao fechar): tenta breakaway e, se negado, pede ao Explorer. Comunicação só por
 arquivo: `<id>.json` (estado), `<id>.cancelar` (pedido), `<id>.log`. Processo morto no meio vira

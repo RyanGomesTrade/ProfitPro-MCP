@@ -315,7 +315,26 @@ def ler_grade(grade: int) -> List[Automacao]:
             status=_status_botao(img, col["Status"], p.cy),
             y=p.cy,
         ))
+    for a in pais:
+        a.instancias = _seguidas(a)
     return pais
+
+
+def _seguidas(a: Automacao) -> List[Instancia]:
+    """Só as instâncias coladas na linha-pai. Um vão maior quer dizer que há no meio o nome de
+    outra estratégia que o OCR não leu: dali para baixo as instâncias são dela.
+
+    Medidas a 100%: pai → 1ª instância 44 px, entre instâncias 32, instância → pai 29. Os
+    limites aceitam uma instância não lida (76 e 64) e recusam um pai não lido (84 e 73).
+    """
+    res: List[Instancia] = []
+    anterior, limite = a.y, 80
+    for i in sorted(a.instancias, key=lambda i: i.y):
+        if i.y - anterior > limite:
+            break
+        res.append(i)
+        anterior, limite = i.y, 68
+    return res
 
 
 def _normalizar_ativo(texto: str) -> str:
@@ -389,27 +408,43 @@ def _achar(conn: ConexaoProfit, grade: int, nome: str) -> Automacao:
     raise RuntimeError(f"Estratégia '{nome}' não está na lista de automações")
 
 
+ESPACO_INSTANCIAS = 180  # px abaixo da linha-pai para caber umas 4 instâncias
+
+
+def _subir_linha(grade: int, a: Automacao) -> Automacao:
+    """Rola até haver espaço para ver as instâncias da linha (ou a lista acabar)."""
+    r = ctypes.wintypes.RECT()
+    _user32.GetWindowRect(grade, ctypes.byref(r))
+    altura = r.bottom - r.top
+    for _ in range(12):
+        if a.y + ESPACO_INSTANCIAS <= altura:
+            break
+        _rolar(grade, 1)
+        vista = next((x for x in ler_grade(grade) if x.nome == a.nome), None)
+        if vista is None:  # passou do topo: volta um dente
+            _rolar(grade, -1)
+            return next((x for x in ler_grade(grade) if x.nome == a.nome), a)
+        parou = vista.y == a.y
+        a = vista
+        if parou:  # fim da lista
+            break
+    return a
+
+
 def _instancia(conn: ConexaoProfit, nome: str, ativo: str) -> Tuple[int, Automacao, Instancia]:
     """Acha a estratégia, expande se preciso e escolhe a instância do Replay."""
     grade = abrir_automacoes(conn)
     a = _achar(conn, grade, nome)
-    # linha já expandida no pé da grade: as instâncias ficam abaixo da área visível
-    # e clicar na seta fecharia a linha. Rola antes de concluir que está fechada.
-    for _ in range(3):
-        if a.instancias or not a.total_instancias:
-            break
-        _rolar(grade, 2)
-        a = next((x for x in ler_grade(grade) if x.nome == nome), a)
+    # Linha no pé da grade: as instâncias podem estar abertas abaixo da área visível, e
+    # clicar na seta as fecharia. O contador de instâncias não serve para saber: ele muda
+    # quando alguma está executando. Primeiro sobe a linha, depois decide.
+    a = _subir_linha(grade, a)
     if not a.instancias:
         _clicar_grade(grade, 10, a.y + 6)  # seta ▸ da linha
         time.sleep(1.0)
-        a = _achar(conn, grade, nome)
+        a = _subir_linha(grade, _achar(conn, grade, nome))
         if not a.instancias:
             raise RuntimeError(f"'{nome}' não mostrou instâncias ao expandir")
-        # a linha pode ter ficado no fim da tela: rola até as instâncias aparecerem
-        if a.total_instancias and len(a.instancias) < a.total_instancias:
-            _rolar(grade, 2)
-            a = _achar(conn, grade, nome)
 
     def _candidatas(a: Automacao) -> List[Instancia]:
         c = [i for i in a.instancias if i.replay]

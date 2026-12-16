@@ -1231,9 +1231,10 @@ def _resumo_experimento(nome: str) -> List[str]:
 
 def _texto_job(j) -> str:
     from .jobs.replay_dia import ATIVOS
-    linhas = [f"Job {j.id}: {j.status}",
+    linhas = [f"Job {j.id}: {j.status}" + (" com alerta" if j.alertas else ""),
               f"  Replay {j.data} a {j.velocidade}x → '{j.experimento}'",
               f"  Horário do replay: {j.horario or '-'} ({j.progresso_replay or '-'})"]
+    linhas += [f"  ⚠️ ATENÇÃO, avise o usuário: {a}" for a in j.alertas]
     if j.estrategias:
         linhas.append(f"  Estratégias: {', '.join(j.estrategias)}")
     if len(j.dias) > 1:
