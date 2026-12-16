@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 400" role="img" aria-label="ProfitPro MCP: replay de pregões controlado pelo Claude">
+<defs><linearGradient id="f" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#141a24"/><stop offset="1" stop-color="#0d1118"/></linearGradient>
+<clipPath id="c"><rect width="1280" height="400" rx="18"/></clipPath></defs>
+<g clip-path="url(#c)"><rect width="1280" height="400" fill="url(#f)"/>
+<path d="M600 60H1280" stroke="#ffffff" stroke-opacity=".05"/>
+<path d="M600 112H1280" stroke="#ffffff" stroke-opacity=".05"/>
+<path d="M600 164H1280" stroke="#ffffff" stroke-opacity=".05"/>
+<path d="M600 216H1280" stroke="#ffffff" stroke-opacity=".05"/>
+<path d="M600 268H1280" stroke="#ffffff" stroke-opacity=".05"/>
+<g opacity="1"><path d="M612 123V150" stroke="#f2b84b" stroke-width="1.6"/><rect x="607" y="137" width="10" height="3" rx="1.5" fill="#f2b84b"/></g>
+<g opacity="1"><path d="M631 123V158" stroke="#4f86c6" stroke-width="1.6"/><rect x="626" y="137" width="10" height="8" rx="1.5" fill="#4f86c6"/></g>
+<g opacity="1"><path d="M650 119V153" stroke="#f2b84b" stroke-width="1.6"/><rect x="645" y="129" width="10" height="16" rx="1.5" fill="#f2b84b"/></g>
+<g opacity="1"><path d="M669 118V142" stroke="#4f86c6" stroke-width="1.6"/><rect x="664" y="129" width="10" height="5" rx="1.5" fill="#4f86c6"/></g>
+<g opacity="1"><path d="M688 127V160" stroke="#4f86c6" stroke-width="1.6"/><rect x="683" y="133" width="10" height="19" rx="1.5" fill="#4f86c6"/></g>
+<g opacity="1"><path d="M707 140V163" stroke="#4f86c6" stroke-width="1.6"/><rect x="702" y="153" width="10" height="6" rx="1.5" fill="#4f86c6"/></g>
+<g opacity="1"><path d="M726 154V205" stroke="#4f86c6" stroke-width="1.6"/><rect x="721" y="159" width="10" height="36" rx="1.5" fill="#4f86c6"/></g>
+<g opacity="1"><path d="M745 161V204" stroke="#f2b84b" stroke-width="1.6"/><rect x="740" y="168" width="10" height="27" rx="1.5" fill="#f2b84b"/></g>
+<g opacity="1"><path d="M764 156V175" stroke="#f2b84b" stroke-width="1.6"/><rect x="759" y="165" width="10" height="3" rx="1.5" fill="#f2b84b"/></g>
+<g opacity="1"><path d="M783 138V171" stroke="#f2b84b" stroke-width="1.6"/><rect x="778" y="153" width="10" height="12" rx="1.5" fill="#f2b84b"/></g>
+<g opacity="1"><path d="M802 131V160" stroke="#f2b84b" stroke-width="1.6"/><rect x="797" y="140" width="10" height="14" rx="1.5" fill="#f2b84b"/></g>
+<g opacity="1"><path d="M821 129V148" stroke="#4f86c6" stroke-width="1.6"/><rect x="816" y="140" width="10" height="3" rx="1.5" fill="#4f86c6"/></g>
+<g opacity="1"><path d="M840 133V165" stroke="#4f86c6" stroke-width="1.6"/><rect x="835" y="141" width="10" height="12" rx="1.5" fill="#4f86c6"/></g>
+<g opacity="1"><path d="M859 145V180" stroke="#4f86c6" stroke-width="1.6"/><rect x="854" y="153" width="10" height="17" rx="1.5" fill="#4f86c6"/></g>
+<g opacity="1"><path d="M878 156V194" stroke="#4f86c6" stroke-width="1.6"/><rect x="873" y="170" width="10" height="19" rx="1.5" fill="#4f86c6"/></g>
+<g opacity="1"><path d="M897 184V259" stroke="#4f86c6" stroke-width="1.6"/><rect x="892" y="189" width="10" height="63" rx="1.5" fill="#4f86c6"/></g>
+<g opacity="1"><path d="M916 240V281" stroke="#4f86c6" stroke-width="1.6"/><rect x="911" y="252" width="10" height="18" rx="1.5" fill="#4f86c6"/></g>
+<g opacity="1"><path d="M935 218V278" stroke="#f2b84b" stroke-width="1.6"/><rect x="930" y="225" width="10" height="45" rx="1.5" fill="#f2b84b"/></g>
+<g opacity="1"><path d="M954 219V235" stroke="#4f86c6" stroke-width="1.6"/><rect x="949" y="225" width="10" height="3" rx="1.5" fill="#4f86c6"/></g>
+<g opacity="1"><path d="M973 201V238" stroke="#f2b84b" stroke-width="1.6"/><rect x="968" y="206" width="10" height="20" rx="1.5" fill="#f2b84b"/></g>
+<g opacity="1"><path d="M992 175V220" stroke="#f2b84b" stroke-width="1.6"/><rect x="987" y="189" width="10" height="17" rx="1.5" fill="#f2b84b"/></g>
+<g opacity="1"><path d="M1011 176V232" stroke="#4f86c6" stroke-width="1.6"/><rect x="1006" y="189" width="10" height="29" rx="1.5" fill="#4f86c6"/></g>
+<g opacity="1"><path d="M1030 203V225" stroke="#f2b84b" stroke-width="1.6"/><rect x="1025" y="208" width="10" height="10" rx="1.5" fill="#f2b84b"/></g>
+<g opacity=".45"><path d="M1049 139V220" stroke="#5b6677" stroke-width="1.6"/><rect x="1044" y="154" width="10" height="54" rx="1.5" fill="#5b6677"/></g>
+<g opacity=".45"><path d="M1068 145V172" stroke="#5b6677" stroke-width="1.6"/><rect x="1063" y="154" width="10" height="4" rx="1.5" fill="#5b6677"/></g>
+<g opacity=".45"><path d="M1087 135V170" stroke="#5b6677" stroke-width="1.6"/><rect x="1082" y="146" width="10" height="12" rx="1.5" fill="#5b6677"/></g>
+<g opacity=".45"><path d="M1106 115V152" stroke="#5b6677" stroke-width="1.6"/><rect x="1101" y="122" width="10" height="24" rx="1.5" fill="#5b6677"/></g>
+<g opacity=".45"><path d="M1125 96V127" stroke="#5b6677" stroke-width="1.6"/><rect x="1120" y="105" width="10" height="17" rx="1.5" fill="#5b6677"/></g>
+<g opacity=".45"><path d="M1144 87V119" stroke="#5b6677" stroke-width="1.6"/><rect x="1139" y="95" width="10" height="10" rx="1.5" fill="#5b6677"/></g>
+<g opacity=".45"><path d="M1163 87V105" stroke="#5b6677" stroke-width="1.6"/><rect x="1158" y="95" width="10" height="6" rx="1.5" fill="#5b6677"/></g>
+<g opacity=".45"><path d="M1182 91V106" stroke="#5b6677" stroke-width="1.6"/><rect x="1177" y="96" width="10" height="5" rx="1.5" fill="#5b6677"/></g>
+<g opacity=".45"><path d="M1201 83V112" stroke="#5b6677" stroke-width="1.6"/><rect x="1196" y="96" width="10" height="8" rx="1.5" fill="#5b6677"/></g>
+<g opacity=".45"><path d="M1220 97V162" stroke="#5b6677" stroke-width="1.6"/><rect x="1215" y="104" width="10" height="53" rx="1.5" fill="#5b6677"/></g>
+<g opacity=".45"><path d="M1239 128V166" stroke="#5b6677" stroke-width="1.6"/><rect x="1234" y="143" width="10" height="14" rx="1.5" fill="#5b6677"/></g>
+<g opacity=".45"><path d="M1258 122V148" stroke="#5b6677" stroke-width="1.6"/><rect x="1253" y="129" width="10" height="14" rx="1.5" fill="#5b6677"/></g>
+<path d="M1040 44V330" stroke="#f4f1ea" stroke-width="1.5" stroke-dasharray="3 5"/>
+<path d="M612 346H1258" stroke="#333d4d" stroke-width="5" stroke-linecap="round"/><path d="M612 346H1040" stroke="#f2b84b" stroke-width="5" stroke-linecap="round"/><circle cx="1040" cy="346" r="9" fill="#f4f1ea"/>
+<text x="612" y="378" font-family="Consolas,'SF Mono',Menlo,monospace" font-size="15" fill="#9aa6b8">09:00</text><text x="1040" y="378" text-anchor="middle" font-family="Consolas,'SF Mono',Menlo,monospace" font-size="15" fill="#9aa6b8">15:14 · 10x</text><text x="1258" y="378" text-anchor="end" font-family="Consolas,'SF Mono',Menlo,monospace" font-size="15" fill="#9aa6b8">18:30</text>
+<text x="64" y="172" font-family="'Segoe UI',Inter,'Helvetica Neue',Arial,sans-serif" font-size="64" font-weight="700" letter-spacing="-1.5" fill="#f4f1ea">ProfitPro MCP</text>
+<text x="66" y="222" font-family="'Segoe UI',Inter,'Helvetica Neue',Arial,sans-serif" font-size="25" fill="#c3ccd9">Peça ao Claude. Ele roda o pregão</text><text x="66" y="256" font-family="'Segoe UI',Inter,'Helvetica Neue',Arial,sans-serif" font-size="25" fill="#c3ccd9">no Replay e traz o resultado.</text>
+<g transform="translate(66 300)"><circle cx="20" cy="20" r="20" fill="#f2b84b"/><path d="M14.5 10.5L29 20L14.5 29.5Z" fill="#141a24"/></g>
+<text x="122" y="326" font-family="'Segoe UI',Inter,'Helvetica Neue',Arial,sans-serif" font-size="18" fill="#9aa6b8">Só Replay e Simulador. Nunca conta real.</text></g></svg>

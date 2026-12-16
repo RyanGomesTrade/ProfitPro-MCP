@@ -1,0 +1,23 @@
+# Dados de trading e da conta: nunca publicar
+/experimentos/
+/logs/
+/profit_mcp/config/local.json
+*.csv
+*.xlsx
+*.db
+*.sqlite*
+*.png
+
+# Auditoria e configuração desta máquina
+/fase0_relatorio.md
+CLAUDE.local.md
+/.claude/
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+/build/
+/dist/
+.venv/
