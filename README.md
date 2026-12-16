@@ -7,7 +7,7 @@
   <img src="https://img.shields.io/badge/python-3.12%2B-4f86c6?style=flat-square&labelColor=141a24" alt="Python 3.12 ou mais novo">
   <img src="https://img.shields.io/badge/windows-10-4f86c6?style=flat-square&labelColor=141a24" alt="Windows 10">
   <img src="https://img.shields.io/badge/profit%20pro-5.0.4.44-4f86c6?style=flat-square&labelColor=141a24" alt="Testado no Profit Pro 5.0.4.44">
-  <img src="https://img.shields.io/badge/MCP-28%20ferramentas-f2b84b?style=flat-square&labelColor=141a24" alt="28 ferramentas MCP">
+  <img src="https://img.shields.io/badge/MCP-29%20ferramentas-f2b84b?style=flat-square&labelColor=141a24" alt="29 ferramentas MCP">
 </p>
 
 <p align="center">
@@ -40,6 +40,7 @@ roda no seu PC e deixa o Claude operar o **Replay** do Profit Pro por você:
 | 📅 **Vários pregões em sequência** | Você passa as datas e ele roda uma a uma, até 10x, importando o resultado de cada dia |
 | 🤖 **Liga e pausa a automação** | Inicia a instância `[R]` da estratégia antes do play e pausa no fim do dia |
 | 📊 **Métricas e Excel** | Taxa de acerto, payoff, fator de lucro, drawdown, sequências e curva de capital |
+| 🔬 **Raio-X da estratégia** | Resultado por horário, dia, lado, quantidade e duração, peso dos piores dias e efeito dos custos |
 | 🕰️ **Anos anteriores** | Troca sozinho para o contrato do WIN da época, como WINZ25 em dezembro de 2025 |
 | 🔍 **Comparação** | Coloca dois ou mais experimentos lado a lado |
 | 🛑 **Para quando estranha** | Caixa desconhecida, posição herdada ou relatório em outra conta interrompem o lote |
@@ -109,7 +110,7 @@ Conecte ao Profit e me diga em que modo ele está.
 Rode a estratégia minha_estrategia no replay de 10/12/2026 e mostre as métricas.
 ```
 ```text
-Compare os experimentos 1 e 2.
+Analise o experimento 1: onde a estratégia perde mais?
 ```
 
 Um pregão inteiro leva cerca de **1 hora** em 10x. Deixe o PC ligado e o Profit aberto. Os
@@ -158,16 +159,17 @@ relatórios ficam em `experimentos/`, só no seu computador.
 </details>
 
 <details>
-<summary><b>Análise</b> (6)</summary>
+<summary><b>Análise</b> (7)</summary>
 
 | Ferramenta | O que faz |
 |---|---|
 | `importar_relatorio` | Importa CSV de operações ou candles |
 | `listar_experimentos` | Lista os experimentos |
 | `operacoes` | Lista as operações |
-| `metricas` | Calcula as métricas |
+| `metricas` | Calcula as métricas; com o capital inicial, também o drawdown em % |
+| `analisar` | Mostra onde a estratégia ganha e perde, com custo por contrato opcional |
 | `comparar` | Compara experimentos |
-| `gerar_relatorio_excel` | Gera a planilha com a curva de capital |
+| `gerar_relatorio_excel` | Gera a planilha com operações, métricas, análise e curva de capital |
 
 </details>
 
@@ -215,10 +217,6 @@ proprietária ([exemplo](profit_mcp/config/local.exemplo.json)).
 
 ## 🧭 Próximos passos
 
-- [ ] Retomar um lote interrompido do ponto em que parou
-- [ ] Rodar várias estratégias nos mesmos dias, com um experimento para cada
-- [ ] Análise por horário, dia da semana e operações presas
-- [ ] Custos e slippage nas métricas
 - [ ] Contratos de WDO e outros ativos
 - [ ] Diagnóstico de compatibilidade (versão, escala e OCR)
 

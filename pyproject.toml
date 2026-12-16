@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "profit-mcp"
-version = "0.3.0"
+dynamic = ["version"]
 description = "Servidor MCP local para replay e análise de estratégias no Profit Pro (só Replay e Simulador)"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -28,6 +28,9 @@ Homepage = "https://github.com/RyanGomesTrade/ProfitPro-MCP"
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
+
+[tool.setuptools.dynamic]
+version = { attr = "profit_mcp.__version__" }
 
 [tool.setuptools.packages.find]
 include = ["profit_mcp*"]

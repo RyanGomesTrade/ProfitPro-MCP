@@ -4,12 +4,17 @@ from __future__ import annotations
 from collections import defaultdict
 from datetime import date
 from decimal import Decimal
-from typing import Dict, List, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 ZERO = Decimal("0")
 
 
-def calcular(dados: Sequence[Tuple[str, Decimal]]) -> Dict[str, object]:
+def calcular(dados: Sequence[Tuple[str, Decimal]],
+             capital: Optional[Decimal] = None) -> Dict[str, object]:
+    """capital: saldo inicial. Sem ele não há drawdown em %: sobre o lucro acumulado o
+    número passa de 100% e não diz nada."""
+    if capital is not None and capital <= ZERO:
+        raise ValueError("capital deve ser maior que zero")
     if not dados:
         return {"erro": "sem dados"}
 
@@ -40,8 +45,8 @@ def calcular(dados: Sequence[Tuple[str, Decimal]]) -> Dict[str, object]:
         dd = pico - acum
         if dd > max_dd:
             max_dd = dd
-        if pico > ZERO:
-            dd_pct = dd / pico * 100
+        if capital is not None:
+            dd_pct = dd / (capital + pico) * 100
             if dd_pct > max_dd_pct:
                 max_dd_pct = dd_pct
 
@@ -52,8 +57,9 @@ def calcular(dados: Sequence[Tuple[str, Decimal]]) -> Dict[str, object]:
     payoff = abs(media_ganho / media_perda) if media_perda != ZERO else ZERO
     taxa_acerto = Decimal(len(ganhos)) / Decimal(n) * 100
 
-    expectativa = (taxa_acerto / 100 * media_ganho +
-                   (1 - taxa_acerto / 100) * media_perda)
+    # empate não é perda: usar 1 - taxa_acerto inflava o peso da perda média
+    expectativa = (Decimal(len(ganhos)) / n * media_ganho +
+                   Decimal(len(perdas)) / n * media_perda)
 
     fator_lucro = abs(sum(ganhos) / sum(perdas)) if perdas else Decimal("inf")
 
@@ -73,7 +79,7 @@ def calcular(dados: Sequence[Tuple[str, Decimal]]) -> Dict[str, object]:
         "fator_lucro": _fmt(fator_lucro) if fator_lucro != Decimal("inf") else "∞",
         "expectativa_por_op": _fmt(expectativa),
         "max_drawdown_R$": _fmt(max_dd),
-        "max_drawdown_%": _fmt(max_dd_pct),
+        "max_drawdown_%": _fmt(max_dd_pct) if capital is not None else "informe o capital",
         "max_sequencia_ganhos": seqs_ganho,
         "max_sequencia_perdas": seqs_perda,
         "total_dias": len(dias_resultado),

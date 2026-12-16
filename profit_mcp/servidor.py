@@ -6,6 +6,7 @@ Ferramentas Fase 1 (arquivos):
   operacoes             — lista operações de um experimento
   metricas              — calcula métricas de um experimento
   comparar              — compara métricas de dois ou mais experimentos
+  analisar              — onde a estratégia ganha e perde
   gerar_excel           — gera relatório Excel de um experimento
 
 Ferramentas Fase 2 (observação):
@@ -45,7 +46,9 @@ try:
 except (ImportError, ModuleNotFoundError):
     from mcp.server.mcpserver import MCPServer as FastMCP
 
+from . import __version__
 from .banco.repositorio import Repositorio
+from .relatorios import analise as mod_analise
 from .relatorios import metricas as mod_metricas
 from .relatorios.excel import gerar as gerar_excel
 from .relatorios.leitor_candles import CandleCSVInvalido, ler as ler_candles
@@ -60,7 +63,7 @@ log = logging.getLogger("profit_mcp")
 
 mcp = FastMCP(
     "Profit Pro MCP",
-    version="0.1.0",
+    version=__version__,
 )
 
 _repo: Optional[Repositorio] = None
@@ -239,12 +242,42 @@ def operacoes(experimento_id: int, limite: int = 50, offset: int = 0) -> str:
     return "\n".join(linhas)
 
 
+def _capital(capital: Optional[float]) -> Optional[Decimal]:
+    return None if capital is None else Decimal(str(capital))
+
+
 @mcp.tool()
-def metricas(experimento_id: int) -> str:
+def analisar(experimento_id: int, custo_contrato: float = 0,
+             minutos_longa: float = 60) -> str:
+    """Mostra onde a estratégia ganha e perde: por horário, dia da semana, lado,
+    quantidade e duração; operações longas; peso dos piores dias; efeito dos custos.
+
+    Só descreve o histórico. Grupos marcados com * têm poucas operações ou poucos dias.
+
+    Args:
+        experimento_id: ID do experimento.
+        custo_contrato: Custo de ida e volta por contrato, em R$ (padrão 0).
+        minutos_longa: A partir de quantos minutos a operação conta como longa.
+    """
+    r = repo()
+    exp = r.obter_experimento(experimento_id)
+    if not exp:
+        return f"❌ Experimento {experimento_id} não encontrado"
+    try:
+        a = mod_analise.analisar(r.listar_operacoes(experimento_id, limite=-1),
+                                 Decimal(str(custo_contrato)), minutos_longa)
+    except ValueError as e:
+        return f"❌ {e}"
+    return mod_analise.texto(a, exp["nome"])
+
+
+@mcp.tool()
+def metricas(experimento_id: int, capital: Optional[float] = None) -> str:
     """Calcula métricas de trading de um experimento.
 
     Args:
         experimento_id: ID do experimento.
+        capital: Saldo inicial em R$, para o drawdown em % (opcional).
     """
     r = repo()
     exp = r.obter_experimento(experimento_id)
@@ -253,7 +286,10 @@ def metricas(experimento_id: int) -> str:
     dados = r.dados_metricas(experimento_id)
     if not dados:
         return f"Sem operações no experimento '{exp['nome']}'"
-    m = mod_metricas.calcular(dados)
+    try:
+        m = mod_metricas.calcular(dados, _capital(capital))
+    except ValueError as e:
+        return f"❌ {e}"
     linhas = [f"Métricas — {exp['nome']}:"]
     excluir = {"curva_acumulada", "erro"}
     for k, v in m.items():
@@ -301,12 +337,16 @@ def comparar(ids: str) -> str:
 def gerar_relatorio_excel(
     experimento_id: int,
     caminho: Optional[str] = None,
+    capital: Optional[float] = None,
+    custo_contrato: float = 0,
 ) -> str:
-    """Gera um relatório Excel (.xlsx) com operações, métricas e curva de capital.
+    """Gera um relatório Excel (.xlsx) com operações, métricas, análise e curva de capital.
 
     Args:
         experimento_id: ID do experimento.
         caminho: Caminho de saída (opcional, padrão: experimentos/<nome>.xlsx).
+        capital: Saldo inicial em R$, para o drawdown em % (opcional).
+        custo_contrato: Custo de ida e volta por contrato, em R$ (padrão 0).
     """
     r = repo()
     exp = r.obter_experimento(experimento_id)
@@ -315,15 +355,19 @@ def gerar_relatorio_excel(
     dados = r.dados_metricas(experimento_id)
     if not dados:
         return f"Sem operações no experimento '{exp['nome']}'"
-    ops = r.listar_operacoes(experimento_id, limite=50000)
-    m = mod_metricas.calcular(dados)
+    ops = r.listar_operacoes(experimento_id, limite=-1)
+    try:
+        m = mod_metricas.calcular(dados, _capital(capital))
+        a = mod_analise.analisar(ops, Decimal(str(custo_contrato)))
+    except ValueError as e:
+        return f"❌ {e}"
 
     if caminho:
         saida = Path(caminho)
     else:
         saida = Path(__file__).resolve().parent.parent / "experimentos" / f"{exp['nome']}.xlsx"
 
-    gerar_excel(saida, ops, m, exp["nome"])
+    gerar_excel(saida, ops, m, exp["nome"], a)
     return f"✅ Excel gerado: {saida}"
 
 
@@ -1030,7 +1074,7 @@ def job_cancelar(job_id: str) -> str:
 
 
 def main():
-    log.info("Profit Pro MCP v0.3.0 iniciando (stdio)...")
+    log.info("Profit Pro MCP v%s iniciando (stdio)...", __version__)
     mcp.run(transport="stdio")
 
 

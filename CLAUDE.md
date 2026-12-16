@@ -37,9 +37,10 @@ Para rodar o servidor: `python -X utf8 -m profit_mcp`
 - `importar_relatorio` — importa CSV (operações ou candles)
 - `listar_experimentos` — lista experimentos
 - `operacoes` — lista operações de um experimento
-- `metricas` — calcula métricas de trading
+- `metricas` — calcula métricas de trading (`capital` opcional: sem ele não há drawdown em %)
+- `analisar` — onde ganha e perde: horário, dia, lado, quantidade, duração, concentração, custos
 - `comparar` — compara dois ou mais experimentos
-- `gerar_relatorio_excel` — gera Excel com curva de capital
+- `gerar_relatorio_excel` — gera Excel com operações, métricas, análise e curva de capital
 
 ## Ferramentas MCP (Fase 2 — Observação)
 

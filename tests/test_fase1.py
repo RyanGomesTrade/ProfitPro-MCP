@@ -11,6 +11,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from profit_mcp.relatorios.leitor_operacoes import ler as ler_ops, CSVInvalido
 from profit_mcp.relatorios.leitor_candles import ler as ler_candles, CandleCSVInvalido
+from openpyxl import load_workbook
+from profit_mcp.relatorios.analise import analisar, texto as texto_analise
 from profit_mcp.relatorios.metricas import calcular
 from profit_mcp.banco.repositorio import Repositorio
 from profit_mcp.relatorios.excel import gerar
@@ -88,7 +90,63 @@ def test_metricas():
     assert m["perdas"] == 2
     assert Decimal(m["resultado_liquido"]) == Decimal("320.00")
     assert int(Decimal(m["taxa_acerto_%"])) == 60
+    assert m["expectativa_por_op"] == m["media_por_operacao"] == "64.00"
     print("  ✓ métricas")
+
+
+def test_metricas_empate_e_drawdown():
+    dados = [("2026-12-01", Decimal(v)) for v in ("100", "0", "0", "-300")]
+    m = calcular(dados)
+    assert m["expectativa_por_op"] == m["media_por_operacao"] == "-50.00"  # empate não é perda
+    assert m["max_drawdown_R$"] == "300.00"
+    assert "capital" in m["max_drawdown_%"]
+    assert calcular(dados, Decimal("900"))["max_drawdown_%"] == "30.00"   # 300 / (900 + 100)
+    try:
+        calcular(dados, Decimal("0"))
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("capital zero aceito")
+    print("  ✓ métricas: empate e drawdown em %")
+
+
+def _op(data, ent, sai, res, lado="C", qtd="2"):
+    return {"data": data, "entrada": f"{data}T{ent}" if ent else None,
+            "saida": f"{data}T{sai}" if sai else None, "lado": lado, "qtd": qtd,
+            "resultado": res}
+
+
+OPS_ANALISE = [
+    _op("2026-12-07", "09:10:00", "09:10:40", "20"),              # segunda
+    _op("2026-12-07", "09:59:59", "10:02:00", "30", "V"),
+    _op("2026-12-08", "10:00:00", "17:30:00", "-500", "V", "10"),
+    _op("2026-12-09", None, None, "10", "C", None),
+]
+
+
+def test_analise():
+    a = analisar(OPS_ANALISE, Decimal("1.5"))
+    assert a["resultado"] == Decimal("-440")
+    assert [(g["grupo"], g["operacoes"]) for g in a["por_hora"]] == [
+        ("09h", 2), ("10h", 1), ("sem horário", 1)]
+    assert [g["grupo"] for g in a["por_semana"]] == ["Segunda", "Terça", "Quarta"]
+    assert [g["grupo"] for g in a["por_quantidade"]] == ["2", "10", "?"]
+    assert [g["grupo"] for g in a["por_duracao"]] == [
+        "até 1 min", "1 a 5 min", "mais de 4 h", "sem horário"]
+    for tabela in ("por_hora", "por_semana", "por_lado", "por_quantidade", "por_duracao"):
+        assert sum(g["resultado"] for g in a[tabela]) == a["resultado"], tabela
+        assert sum(g["operacoes"] for g in a[tabela]) == 4, tabela
+    lo = a["longas"]
+    assert (lo["operacoes"], lo["resultado"], lo["demais_operacoes"], lo["sem_horario"]) == (
+        1, Decimal("-500"), 2, 1)
+    assert a["concentracao"]["piores_%_da_perda"] == 100
+    assert a["custo"]["contratos"] == 14 and a["custo"]["resultado_com_custo"] == Decimal("-461")
+    assert all(g["pouca_amostra"] for g in a["por_hora"])
+    t = texto_analise(a, "x")
+    assert "-440,00" in t and "7h30" in t
+    assert analisar([]) == {"erro": "sem dados"}
+    texto_analise(analisar([OPS_ANALISE[3]]), "uma op sem horário")
+    print("  ✓ análise")
 
 
 def test_banco():
@@ -129,9 +187,12 @@ def test_excel():
         ]
         m = calcular([("2026-12-01", Decimal("50")), ("2026-12-01", Decimal("-30"))])
         saida = Path(tmp) / "teste.xlsx"
-        gerar(saida, ops, m, "teste")
+        gerar(saida, ops, m, "teste", analisar(OPS_ANALISE))
         assert saida.exists()
-        assert saida.stat().st_size > 0
+        wb = load_workbook(saida)
+        assert wb.sheetnames == ["Operações", "Métricas", "Análise", "Curva"]
+        assert wb["Análise"]["D3"].value == 50
+        wb.close()
         print("  ✓ Excel gerado")
 
 
@@ -158,6 +219,8 @@ if __name__ == "__main__":
     test_leitor_operacoes_planilha()
     test_leitor_candles()
     test_metricas()
+    test_metricas_empate_e_drawdown()
+    test_analise()
     test_banco()
     test_excel()
     test_csv_real()
