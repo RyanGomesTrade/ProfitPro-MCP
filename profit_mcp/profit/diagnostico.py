@@ -31,6 +31,7 @@ class Item:
 class Preparo:
     itens: List[Item] = field(default_factory=list)
     estrategia: str = ""                     # nome exato na Automação
+    nomes: List[str] = field(default_factory=list)  # todas as estratégias da Automação
     ativos: Dict[date, str] = field(default_factory=dict)
 
     @property
@@ -186,17 +187,26 @@ def _replay(conn: ConexaoProfit, descartar: bool) -> Tuple[str, str, str]:
             "confirmar se pode descartar o replay atual (descartar_replay=True)")
 
 
-def _relatorio(conn: ConexaoProfit) -> Tuple[str, str, str]:
-    from .relatorio import abrir_relatorio
-    abrir_relatorio(conn)
-    return (AVISO, "aberto; não consigo conferir se está na mesma conta da automação. Se "
-            "estiver em outra, o teste para no fim do primeiro dia e avisa", "")
+def _relatorio(p: Preparo, conn: ConexaoProfit) -> Tuple[str, str, str]:
+    from .relatorio import CERTA, OUTRA, abrir_relatorio, carteira_do_relatorio
+    if not p.estrategia:
+        abrir_relatorio(conn)
+        return OK, "aberto", ""
+    situacao, nome = carteira_do_relatorio(p.estrategia, p.nomes, conn)
+    if situacao == CERTA:
+        return OK, f"na carteira {nome}", ""
+    if situacao == OUTRA:
+        return (FALTA, f"está na carteira {nome}; o teste de {p.estrategia} sairia vazio",
+                f"escolher '{p.estrategia}' no seletor de conta do Relatório de Performance")
+    return (AVISO, f"não reconheci a carteira selecionada. Se não for a de {p.estrategia}, o "
+            "teste para no fim do primeiro dia e avisa", "")
 
 
 def _estrategia(p: Preparo, conn: ConexaoProfit, pedido: str, ativo: str,
                 dias: Sequence[date]) -> Tuple[str, str, str]:
     from .automacao import _instancia, listar_automacoes, resultado_instancia, tem_posicao
-    p.estrategia = escolher_nome(pedido, [a.nome for a in listar_automacoes(conn)])
+    p.nomes = [a.nome for a in listar_automacoes(conn)]
+    p.estrategia = escolher_nome(pedido, p.nomes)
     limpo = lambda s: s.upper().replace("[R]", "").strip()
     criar = lambda a: (f"criar no Profit a automação de '{p.estrategia}' no ativo [R]{a}, em conta "
                        "Simulador")
@@ -241,7 +251,7 @@ def preparar(estrategia: str = "", dias: Sequence[date] = (), ativo: str = "",
     if not _item(p, "Conta de simulação", lambda: _conta(conn)):
         return p
     _item(p, "Painel de Replay", lambda: _replay(conn, descartar_replay))
-    _item(p, "Relatório de Performance", lambda: _relatorio(conn))
     if estrategia:
         _item(p, "Estratégia", lambda: _estrategia(p, conn, estrategia, ativo, dias))
+    _item(p, "Relatório de Performance", lambda: _relatorio(p, conn))
     return p

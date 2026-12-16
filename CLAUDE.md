@@ -119,7 +119,7 @@ Guarda só uma impressão com sal, nunca o número. `pastas_bloqueadas` recusa u
 inteira (ex.: a da mesa). Instância = processo profitchart.exe, não só o título da janela.
 Screenshot (regra 6, `profit/privacidade.py`): nunca gravar ou devolver `capturar_janela`
 direto (imagem crua, uso interno); usar `screenshot_seguro`. O gráfico também escreve o
-número da conta, e uma passada de OCR não basta. Leva ~15 s; sem conseguir limpar, recusa.
+número da conta, o titular aparece no seletor do relatório, e uma passada de OCR não basta. Leva ~15 s; sem conseguir limpar, recusa.
 Horário do replay: modelos dos dígitos do relógio (o OCR do Windows não lê o negrito).
 
 Fim do dia: o replay não para sozinho — o relógio corre até 23:59 e vira a meia-noite
@@ -135,6 +135,10 @@ exporta vazio (e o filtro de ativos vira "0 Ativos"). O job espera a virada ante
 começar um dia que não caiba até 00:00. Lote: um dia com erro é marcado e o lote segue
 (se modo seguro e sem caixa aberta); 3 erros seguidos param. Export vazio com resultado
 na grade da automação = relatório em outra conta → o lote para (`LoteInterrompido`).
+Carteira do relatório: cada automação tem uma carteira com o nome da estratégia, e o seletor
+mostra "<carteira> - <titular>". `relatorio.carteira_do_relatorio` compara com as estratégias
+conhecidas antes de começar (diagnóstico e início do job) e só devolve nome de estratégia; o
+resto do texto do seletor é dado pessoal. Não reconhecida = aviso, e vale a checagem do fim.
 Antes de ligar as estratégias de cada dia o job confere a Posição da instância [R]
 (`tem_posicao`): posição herdada ("2 C", botão Zerar) também para o lote — zerar é passo
 humano. Com posição aberta a linha é desenhada diferente (ativo cortado, status só "II") e o
@@ -150,6 +154,6 @@ instância [R] desse contrato — criar a automação em [R]WINZ25, [R]WINZ24...
 O calendário anda ~0,1 s por dia (limite 800 dias).
 
 Passos humanos: criar a automação no ativo do Replay ([R]WINZ26, conta Simulador);
-deixar o Relatório de Performance na conta da automação (o export usa o que está na tela;
+escolher no Relatório de Performance a carteira da estratégia (o export usa o que está na tela;
 o relatório mostra só a sessão de replay atual). Os botões ↻T e ◔ à direita do ⏩
 não foram identificados e não são usados.

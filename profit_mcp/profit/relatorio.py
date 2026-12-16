@@ -2,16 +2,18 @@
 
 A janela é um TFinancialReportForm (MDI). O botão "Exportar" abre o diálogo
 padrão do Windows "Escolha o arquivo a salvar" (só CSV). O combo de conta da
-janela mostra o titular: nunca é lido aqui (regra 6).
+janela mostra "<carteira> - <titular>": a carteira da automação tem o nome da estratégia.
+Só o nome de uma estratégia conhecida sai daqui; titular e número nunca (regra 6).
 """
 from __future__ import annotations
 
 import ctypes
 import ctypes.wintypes
 import logging
+import re
 import time
 from pathlib import Path
-from typing import List, Optional
+from typing import List, Optional, Sequence, Tuple
 
 from .conector import ConexaoProfit, exigir_conexao, listar_janelas_mdi
 from .replay import (
@@ -59,6 +61,53 @@ def abrir_relatorio(conn: Optional[ConexaoProfit] = None, timeout: float = 10.0)
         if hwnd:
             return hwnd
     raise RuntimeError("Relatório de Performance não abriu")
+
+
+CERTA, OUTRA, INCERTA = "certa", "outra", "incerta"
+_PARECIDAS = str.maketrans("ilo", "110")  # o OCR troca l/I/1 e o/0
+
+
+def _chave(nome: str) -> str:
+    return re.sub(r"[\W_]+", "", nome).lower().translate(_PARECIDAS)
+
+
+def comparar_carteira(texto: str, estrategia: str, nomes: Sequence[str]) -> Tuple[str, str]:
+    """(situação, nome) da carteira escrita no seletor do relatório.
+
+    nome só vem preenchido com uma estratégia de `nomes`: qualquer outro texto do seletor
+    pode ser dado pessoal e não sai daqui.
+    """
+    linha = next((l for l in texto.splitlines() if re.search(r"\w{2,}", l)), "")
+    carteira = re.split(r"\s+[-–—]\s*|\s*[-–—]\s+", linha, maxsplit=1)[0]
+    cortada = bool(re.search(r"\.{2,}|…", linha)) and carteira == linha
+    chave = _chave(re.split(r"\.{2,}|…", carteira)[0])
+    if len(chave) < 2:
+        return INCERTA, ""
+    todos = list(dict.fromkeys([estrategia, *nomes]))
+    if cortada:
+        achados = [n for n in todos if _chave(n).startswith(chave)]
+    else:
+        achados = [n for n in todos if _chave(n) == chave]
+    if estrategia in achados:
+        return (CERTA, estrategia) if len(achados) == 1 else (INCERTA, "")
+    if len(achados) == 1:
+        return OUTRA, achados[0]
+    return INCERTA, ""
+
+
+def carteira_do_relatorio(estrategia: str, nomes: Sequence[str],
+                          conn: Optional[ConexaoProfit] = None) -> Tuple[str, str]:
+    """O Relatório de Performance visível está na carteira da estratégia?"""
+    from .ocr import ler_texto
+    conn = conn or exigir_conexao()
+    combo = _filho(abrir_relatorio(conn), "TAccComboBox")
+    if not combo:
+        return INCERTA, ""
+    votos = [comparar_carteira(ler_texto(combo, escala) or "", estrategia, nomes)
+             for escala in (2, 3, 4)]
+    # v2 e v3 diferem num caractere: só afirma se as leituras conclusivas concordarem
+    claros = {v for v in votos if v[0] != INCERTA}
+    return claros.pop() if len(claros) == 1 else (INCERTA, "")
 
 
 def _dialogos(conn: ConexaoProfit) -> List[int]:

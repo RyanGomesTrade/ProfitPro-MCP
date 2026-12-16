@@ -12,7 +12,8 @@ from profit_mcp.profit import contas
 from profit_mcp.profit.conector import eh_executavel_profit
 from profit_mcp.profit.estado import EstadoProfit, _classificar_texto_conta, motivo_recusa
 from profit_mcp.profit.ocr import Palavra
-from profit_mcp.profit.privacidade import areas_por_texto, parece_conta, pedacos
+from profit_mcp.profit.privacidade import (
+    areas_por_texto, nomes_do_titular, parece_conta, pedacos)
 
 FICTICIA = "SIM 9876543210123"  # número inventado
 
@@ -89,6 +90,15 @@ def test_areas_tapadas():
     areas = areas_por_texto(ps, 800, 600)
     cobre = lambda x, y: any(a <= x < c and b <= y < d for a, b, c, d in areas)
     assert cobre(250, 15) and cobre(120, 500) and not cobre(320, 55)
+
+
+def test_nome_do_titular_tapado():
+    nomes = nomes_do_titular("• minha_estrategia_v2 - Fulano Sicrano\nlixo")
+    assert nomes == {"fulano", "sicrano"}
+    assert nomes_do_titular("S Sim 987654321... v") == set()
+    ps = [Palavra(0, 100, 10, 40, 12, "FULANO,"), Palavra(0, 300, 50, 60, 12, "minha_estrategia")]
+    areas = areas_por_texto(ps, 800, 600, (), nomes)
+    assert len(areas) == 1 and areas[0][0] <= 100 <= areas[0][2]
 
 
 def test_exemplo_de_config_e_json():

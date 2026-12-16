@@ -14,6 +14,7 @@ from profit_mcp import servidor
 from profit_mcp.banco.repositorio import Repositorio
 from profit_mcp.calendario import feriados, periodo, pregoes
 from profit_mcp.jobs import replay_dia as jobs
+from profit_mcp.profit.relatorio import CERTA, INCERTA, OUTRA, comparar_carteira
 from profit_mcp.profit.diagnostico import (
     AVISO, FALTA, OK, Item, Preparo, ativos_dos_dias, escolher_nome)
 
@@ -51,6 +52,19 @@ def test_escolher_estrategia():
     assert escolher_nome("canal", nomes) == "Canal"
     for ruim in ("market maker", "inexistente", "", "  "):
         assert _recusa(escolher_nome, ruim, nomes), ruim
+
+
+def test_carteira_do_relatorio():
+    nomes = ["iv_market_maker_v2", "iv_market_maker_v3", "Canal"]
+    ve = lambda t, e="iv_market_maker_v2": comparar_carteira(t, e, nomes)
+    assert ve("• iv_market_maker_v2 - Fulano Sicrano\nlixo") == (CERTA, "iv_market_maker_v2")
+    assert ve("iv market maker v2 -Fulano")[0] == CERTA
+    assert ve("iv_market_maker_v3 - Fulano") == (OUTRA, "iv_market_maker_v3")
+    assert ve("lv_market_maker_v2 - Fulano")[0] == CERTA          # I lido como l
+    assert ve("iv_market_mak...") == (INCERTA, "")                # cortado: v2 ou v3?
+    assert ve("Can...", "Canal") == (CERTA, "Canal")
+    for texto in ("S Sim 9876543210123... v", "Fulano Sicrano", "Outra - Fulano", "", "- x"):
+        assert ve(texto) == (INCERTA, ""), texto                  # e nada do texto vaza
 
 
 def test_ativo_de_cada_dia():

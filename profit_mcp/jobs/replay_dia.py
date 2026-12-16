@@ -371,6 +371,7 @@ def _executar(job: EstadoJob, pasta: Path, importar: Callable[[Path], str]):
                  f"fim {job.horario_fim}, estratégias {', '.join(job.estrategias) or '-'}")
     if ler_estado_replay().progresso != SEM_DADOS:
         raise RuntimeError("Replay já tem dados carregados; finalize antes de iniciar o job")
+    _conferir_carteira_antes(job)
 
     seguidas = 0
     estimativa = DURACAO_DIA_PADRAO
@@ -440,6 +441,26 @@ def _esperar_meia_noite(job: EstadoJob, estimativa: float) -> bool:
 
 class LoteInterrompido(RuntimeError):
     """Erro que vale para todos os dias (ex.: relatório na conta errada): para o lote."""
+
+
+def _conferir_carteira_antes(job: EstadoJob):
+    """Antes do primeiro dia: relatório na carteira de outra estratégia = horas perdidas."""
+    if not (job.exportar and job.estrategias):
+        return
+    from ..profit.automacao import listar_automacoes
+    from ..profit.relatorio import CERTA, OUTRA, carteira_do_relatorio
+    nomes = [a.nome for a in listar_automacoes()]
+    vistos = [carteira_do_relatorio(nome, nomes) for nome in job.estrategias]
+    if any(s == CERTA for s, _ in vistos):
+        if len(job.estrategias) > 1:
+            _evento(job, "atenção: o relatório mostra só a carteira de uma das estratégias")
+        return
+    outra = next((n for s, n in vistos if s == OUTRA), None)
+    if outra:
+        raise LoteInterrompido(
+            f"O Relatório de Performance está na carteira {outra}: escolha "
+            f"'{job.estrategias[0]}' no seletor de conta do relatório (passo humano).")
+    _evento(job, "não reconheci a carteira do Relatório de Performance")
 
 
 def _conferir_conta_relatorio(job: EstadoJob, mantidas: int):

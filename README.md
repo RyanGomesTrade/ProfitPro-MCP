@@ -38,7 +38,7 @@ roda no seu PC e deixa o Claude operar o **Replay** do Profit Pro por você:
 | | |
 |---|---|
 | 🧭 **Um pedido basta** | O servidor ensina o fluxo ao Claude, conecta sozinho, escolhe pregões e contrato e só chama você para o que é seu |
-| 🩺 **Diagnóstico** | Confere versão, tela, OCR, conta e estratégia antes de começar e diz exatamente o que falta |
+| 🩺 **Diagnóstico** | Confere versão, tela, OCR, conta, estratégia e relatório antes de começar e diz exatamente o que falta |
 | 🔌 **Continua sem a conversa** | O teste roda num processo próprio: dá para fechar o Claude e perguntar o resultado depois |
 | 📅 **Vários pregões em sequência** | Você passa as datas e ele roda uma a uma, até 10x, importando o resultado de cada dia |
 | 🤖 **Liga e pausa a automação** | Inicia a instância `[R]` da estratégia antes do play e pausa no fim do dia |
@@ -103,7 +103,8 @@ claude mcp add profit-mcp -- python -X utf8 -m profit_mcp
 
 1. No Profit, crie a automação da sua estratégia no ativo do Replay, como `[R]WINZ26`, em
    conta **Simulador**.
-2. Deixe o **Relatório de Performance** nessa mesma conta e o Simulador selecionado na boleta.
+2. No **Relatório de Performance**, escolha a carteira com o nome da estratégia. Na boleta, deixe
+   o Simulador selecionado.
 3. Peça ao Claude:
 
 ```text
@@ -232,13 +233,13 @@ proprietária ([exemplo](profit_mcp/config/local.exemplo.json)).
 - Testado só no Profit Pro **5.0.4.44**, em Windows 10, tela 1920x1080 a 100%. Outras versões
   ou escalas podem precisar de ajuste.
 - A troca automática de contrato só conhece o **WIN**.
-- Criar a automação, zerar posição e escolher a conta do relatório continuam com você.
+- Criar a automação, zerar posição e escolher a carteira do relatório continuam com você. O
+  diagnóstico avisa quando falta algo disso.
 - Resultado em Replay não garante resultado em conta real.
 
 ## 🧭 Próximos passos
 
 - [ ] Contratos de WDO e outros ativos
-- [ ] Conferir sozinho se o relatório está na conta da automação
 - [ ] Testar em outras versões do Profit e escalas de tela
 
 Ideias e problemas são bem-vindos nas

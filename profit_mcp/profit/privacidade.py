@@ -3,8 +3,8 @@
 Tapa de preto, antes de gravar ou devolver a imagem:
   - todo TAccComboBox (seletor de conta);
   - a coluna Conta das grades da Automação (a grade inteira se o cabeçalho não for lido);
-  - o que o OCR achar: números longos, pedaços do número lido nos seletores (o gráfico
-    também escreve a conta) e tudo ao lado/abaixo de Conta, Subconta, Titular...
+  - o que o OCR achar: números longos, pedaços do número e o nome do titular lidos nos
+    seletores (o gráfico também escreve a conta) e tudo ao lado/abaixo de Conta, Titular...
 O OCR de uma passada só deixa escapar texto: lê em duas escalas e repete até nada mais
 aparecer. Se ele falhar ou a imagem não ficar limpa, não há screenshot.
 """
@@ -73,13 +73,24 @@ def parece_conta(texto: str, segredos: Iterable[str] = ()) -> bool:
     return any(s in so_digitos for s in segredos)
 
 
+def nomes_do_titular(texto: str) -> Set[str]:
+    """Palavras depois do " - " do seletor ("<carteira> - <titular>")."""
+    res: Set[str] = set()
+    for linha in texto.splitlines():
+        partes = re.split(r"\s+[-–—]\s*|\s*[-–—]\s+", linha, maxsplit=1)
+        if len(partes) == 2:
+            res |= {w.lower() for w in re.findall(r"[^\W\d_]{3,}", partes[1])}
+    return res - {"simulador", "simulado", "replay", "conta"}
+
+
 def areas_por_texto(palavras: List[Palavra], largura: int, altura: int,
-                    segredos: Iterable[str] = ()) -> List[Rect]:
+                    segredos: Iterable[str] = (), nomes: Iterable[str] = ()) -> List[Rect]:
     """Áreas a tapar segundo o OCR da imagem."""
     areas: List[Rect] = []
     for p in palavras:
         limpo = p.texto.strip(":;.,()[]").lower()
-        if parece_conta(p.texto, segredos):
+        if parece_conta(p.texto, segredos) or any(
+                w in nomes for w in re.findall(r"[^\W\d_]{3,}", p.texto.lower())):
             areas.append((p.x - 40, p.y - 4, p.x + p.w + 40, p.y + p.h + 4))
         if limpo in _ROTULOS:
             areas.append((p.x - 4, p.y - 4, p.x + p.w + 320, p.y + p.h + 4))    # ao lado
@@ -116,14 +127,18 @@ def _coluna_conta(grade: int) -> Optional[Tuple[int, int]]:
         return None
 
 
-def _segredos(hwnd: int) -> Set[str]:
-    """Pedaços dos números de conta dos seletores visíveis. Só para comparar: nunca sai."""
-    res: Set[str] = set()
+def _segredos(hwnd: int) -> Tuple[Set[str], Set[str]]:
+    """(pedaços dos números, nomes do titular) dos seletores visíveis. Só para comparar:
+    nunca sai daqui."""
+    numeros: Set[str] = set()
+    nomes: Set[str] = set()
     raiz = _user32.GetAncestor(hwnd, 2)  # GA_ROOT: o seletor pode estar fora da janela pedida
     for h in _descendentes(raiz or hwnd):
         if _classe(h) == "TAccComboBox" and _user32.IsWindowVisible(h):
-            res |= pedacos(ler_texto(h) or "")
-    return res
+            texto = ler_texto(h) or ""
+            numeros |= pedacos(texto)
+            nomes |= nomes_do_titular(texto)
+    return numeros, nomes
 
 
 def tapar(img, areas: List[Rect]):
@@ -145,13 +160,13 @@ def screenshot_seguro(hwnd: int, caminho: Optional[Path] = None) -> bytes:
     if not png:
         raise RuntimeError("Não foi possível capturar a janela")
     img = Image.open(io.BytesIO(png)).convert("RGB")
-    segredos = _segredos(hwnd)
+    segredos, nomes = _segredos(hwnd)
     tapar(img, areas_por_controle(hwnd))
     for passada in range(_MAX_PASSADAS):
         leituras = [ler_palavras_imagem(img, escala) for escala in (2, 3)]
         if passada == 0 and not any(leituras):
             raise RuntimeError("OCR indisponível: screenshot recusado para não expor a conta")
-        areas = [a for ps in leituras for a in areas_por_texto(ps or [], *img.size, segredos)]
+        areas = [a for ps in leituras for a in areas_por_texto(ps or [], *img.size, segredos, nomes)]
         if not areas:
             break
         tapar(img, areas)
