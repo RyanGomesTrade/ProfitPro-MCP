@@ -27,6 +27,7 @@ from dataclasses import dataclass, field
 from typing import List, Optional, Tuple
 
 from .conector import ConexaoProfit, exigir_conexao
+from .dpi import clicar_real, fisico
 from .ocr import Palavra, ler_palavras, ler_texto
 from .replay import _postar_clique
 
@@ -170,12 +171,15 @@ def _abrir_pelo_menu(conn: ConexaoProfit):
     for _ in range(3):
         if popup:
             break
-        menu.click_input()
+        with fisico():  # UIA: coordenada física
+            meio = menu.rectangle().mid_point()
+        clicar_real(meio.x, meio.y, conn.pid, conn.hwnd_principal)
         popup = _esperar(lambda: _popup_menu(conn), 1.5, 0.2)
     if not popup:
         raise RuntimeError("O menu 'Estratégias' não abriu")
 
-    px, py, pr, pb = _retangulo(popup)
+    with fisico():
+        px, py, pr, pb = _retangulo(popup)
 
     def item():
         # só dentro do popup: a barra inferior tem um botão com o mesmo nome
@@ -193,9 +197,8 @@ def _abrir_pelo_menu(conn: ConexaoProfit):
 
 
 def _retangulo(h: int) -> Tuple[int, int, int, int]:
-    r = ctypes.wintypes.RECT()
-    _user32.GetWindowRect(h, ctypes.byref(r))
-    return r.left, r.top, r.right, r.bottom
+    from .dpi import retangulo
+    return retangulo(h)
 
 
 def _popup_menu(conn: ConexaoProfit) -> Optional[int]:

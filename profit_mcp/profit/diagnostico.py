@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
-from . import conector
+from . import conector, dpi
 from .conector import ConexaoProfit
 
 VERSAO_TESTADA = "5.0.4.44"
@@ -56,14 +56,6 @@ def tela_bloqueada() -> bool:
         return True
     u.CloseDesktop(ctypes.c_void_p(h))
     return False
-
-
-def escala(hwnd: int) -> int:
-    """Escala do monitor da janela em % (100 = 96 dpi)."""
-    try:
-        return round(ctypes.windll.user32.GetDpiForWindow(hwnd) * 100 / 96)
-    except AttributeError:
-        return 100
 
 
 def escolher_nome(pedido: str, nomes: Sequence[str]) -> str:
@@ -115,10 +107,15 @@ def _tela(conn: ConexaoProfit) -> Tuple[str, str, str]:
         return FALTA, "Windows bloqueado", "desbloquear o Windows e deixar assim durante o teste"
     if ctypes.windll.user32.IsIconic(conn.hwnd_principal):
         return FALTA, "Profit minimizado", "restaurar a janela do Profit"
-    e = escala(conn.hwnd_principal)
-    if e != 100:
-        return AVISO, f"escala do Windows em {e}%; testado só em 100%", ""
-    return OK, "", ""
+    e = dpi.escala(conn.hwnd_principal)
+    if dpi.nivel_janela(conn.hwnd_principal) != 0 and e != 100:
+        # esta versão do Profit se desenha na escala do Windows: as medidas não servem
+        return (FALTA, f"este Profit se ajusta à escala do Windows ({e}%) e não sei ler a tela "
+                "assim", "pôr a escala do Windows em 100% em Configurações → Sistema → Tela")
+    if dpi.nivel_atual() != 0 and e != 100:
+        return (FALTA, f"escala do Windows em {e}% e o servidor abriu em modo incompatível",
+                "reiniciar o servidor MCP ou pôr a escala do Windows em 100%")
+    return OK, f"escala do Windows em {e}%" if e != 100 else "", ""
 
 
 def _ocr(conn: ConexaoProfit) -> Tuple[str, str, str]:

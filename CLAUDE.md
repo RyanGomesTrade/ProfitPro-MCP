@@ -83,6 +83,11 @@ Estratégia que o job não conseguiu pausar (3 tentativas) vira `alertas` no job
 quando há uma executando: não usar para saber se a linha está aberta (`_subir_linha` rola antes
 de clicar na seta). Instância longe demais da linha-pai é de outra estratégia (`_seguidas`).
 
+Escala do Windows (`profit/dpi.py`): o Profit é DPI "unaware" e desenha sempre em 100%. O
+processo também fica "unaware" (fixado em `profit/__init__.py`, antes do pywinauto), e por isso
+as medidas em px valem em qualquer escala. Retângulo do UI Automation e clique real são físicos:
+usar `fisico()` e `clicar_real`, que só clica se o ponto cair no Profit. Não usar `click_input`.
+
 Job = processo próprio (`jobs/trabalhador.py`), aberto fora do job object do cliente MCP (que
 mata os filhos ao fechar): tenta breakaway e, se negado, pede ao Explorer. Comunicação só por
 arquivo: `<id>.json` (estado), `<id>.cancelar` (pedido), `<id>.log`. Processo morto no meio vira
@@ -109,7 +114,8 @@ Posição aberta no fim (Fechamento "-") não é importada: vira aviso. CSV do P
 Janela: menu Estratégias → Automação de Estratégias → "Todas Automações" (TAutomationList,
 TGridView desenhada à mão: lida por OCR com posição, `ocr.ler_palavras`). O menu da barra só
 abre com clique real do mouse, às vezes no 2º clique; procurar o item só dentro do popup (a
-barra inferior tem botão com o mesmo nome). Play/pausa e troca de ativo também usam o mouse. A coluna Conta nunca sai do
+barra inferior tem botão com o mesmo nome). Play, velocidade e ativo vão por
+mensagem, sem mouse. A coluna Conta nunca sai do
 OCR. Criar a automação no ativo do Replay ([R]WINZ26) é passo humano.
 
 Enquanto um job roda, as ferramentas manuais de replay, estratégia e exportação recusam.
@@ -153,7 +159,8 @@ aparece às vezes e é passageiro: `requisitar_insistindo` fecha e tenta 3 vezes
 Anos anteriores: o Replay só tem dados do contrato que era negociado na data (WINZ26 carrega
 de jun/2026 em diante; 12/12/2025 precisa de WINZ25, 12/12/2024 de WINZ24 — testado).
 `contrato_win(data)` acha o contrato (vencimento na quarta mais próxima do dia 15 do mês par)
-e `definir_ativo` troca o ativo do painel (o TAssetEdit só aceita clique e teclado reais).
+e `definir_ativo` troca o ativo do painel (o clique abre a busca; as letras vão para o
+TTransparentEdit com foco, não para o TAssetEdit).
 `profit_replay_lote_iniciar(..., ativo_replay="auto")` troca o contrato a cada dia e usa a
 instância [R] desse contrato — criar a automação em [R]WINZ25, [R]WINZ24... é passo humano.
 O calendário anda ~0,1 s por dia (limite 800 dias).

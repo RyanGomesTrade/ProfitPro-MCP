@@ -334,7 +334,9 @@ def toggle_painel(conn: Optional[ConexaoProfit] = None) -> bool:
         main = app_uia.window(title_re="ProfitPro.*")
         replay_btn = main.child_window(title="Replay", control_type="Button")
         if replay_btn.exists(timeout=3):
-            replay_btn.click_input()
+            from .dpi import clicar_real
+            meio = replay_btn.rectangle().mid_point()  # UIA: coordenada física
+            clicar_real(meio.x, meio.y, conn.pid, conn.hwnd_principal)
             time.sleep(1.0)
         hwnd = _encontrar_replay_form(conn)
         if hwnd is None:
@@ -397,17 +399,12 @@ def _encontrar_botao(conn: ConexaoProfit, nome: str) -> ControleReplay:
 
 
 def _clicar_controle(ctrl: ControleReplay):
-    """Clica num controle usando click_input (mouse real).
-
-    TProfitImageButton ignora BM_CLICK; click_input (SetCursorPos+SendInput) funciona.
-    """
+    """Clica num botão do painel por mensagem: não usa o mouse e funciona com a janela
+    coberta. (TProfitImageButton ignora BM_CLICK, mas aceita WM_LBUTTONDOWN/UP.)"""
     if eh_botao_proibido(ctrl.titulo):
         raise RuntimeError(f"Controle proibido: '{ctrl.titulo}'")
-
-    from pywinauto import Desktop
-    desktop = Desktop(backend="uia")
-    win = desktop.window(handle=ctrl.hwnd)
-    win.click_input()
+    _postar_clique(ctrl.hwnd, (ctrl.rect[2] - ctrl.rect[0]) // 2,
+                   (ctrl.rect[3] - ctrl.rect[1]) // 2)
     time.sleep(0.3)
 
 
@@ -596,14 +593,13 @@ def _alternar_play(conn: ConexaoProfit, executar: bool) -> EstadoReplay:
             f"Botão play/pausa desabilitado pelo Profit ({estado.progresso}, "
             f"{estado.horario}): não dá para {'iniciar' if executar else 'pausar'}")
     _clicar_controle(botao)
-    for _ in range(6):  # confere depois: o clique é com o mouse real
+    for _ in range(6):  # só vale se o estado mudou mesmo
         time.sleep(0.5)
         depois = ler_estado_replay(conn)
         if depois.em_execucao == executar:
             return depois
     raise RuntimeError(
-        f"Cliquei em play/pausa mas o estado não mudou ({depois.progresso}): "
-        "janela coberta ou tela bloqueada?")
+        f"Cliquei em play/pausa mas o estado não mudou ({depois.progresso})")
 
 
 def replay_play(conn: Optional[ConexaoProfit] = None) -> EstadoReplay:
@@ -872,11 +868,9 @@ def contrato_win(data: str) -> str:
 def definir_ativo(ativo: str, conn: Optional[ConexaoProfit] = None) -> str:
     """Troca o ativo do painel de Replay (só sem dados carregados) e confere por OCR.
 
-    O TAssetEdit ignora WM_SETTEXT/WM_CHAR: precisa de clique e teclado reais
-    (pywinauto click_input/type_keys), então o cursor e o foco mudam por um instante.
+    Clicar no TAssetEdit abre a busca (TNewTickerForm); quem recebe as letras é o
+    TTransparentEdit dela, e não o campo. Tudo por mensagem, sem mouse nem teclado reais.
     """
-    from pywinauto.controls.hwndwrapper import HwndWrapper
-
     from .ocr import ler_texto
 
     ativo = ativo.strip().upper()
@@ -897,13 +891,23 @@ def definir_ativo(ativo: str, conn: Optional[ConexaoProfit] = None) -> str:
 
     if ativo in atual():
         return ativo
-    w = HwndWrapper(campo.hwnd)
-    w.click_input(coords=(30, (campo.rect[3] - campo.rect[1]) // 2))
-    time.sleep(0.5)
-    w.type_keys("{END}+{HOME}{BACKSPACE}" + ativo, with_spaces=False, pause=0.08,
-                set_foreground=False)
-    time.sleep(1.0)
-    w.type_keys("{ENTER}", set_foreground=False)
+    _postar_clique(campo.hwnd, 30, (campo.rect[3] - campo.rect[1]) // 2)
+    busca = None
+    for _ in range(10):
+        time.sleep(0.3)
+        busca = _foco(conn)
+        if busca and _get_class(busca) == "TTransparentEdit":
+            break
+    else:
+        raise RuntimeError("A busca de ativo não abriu no painel de Replay")
+    _postar_tecla(busca, VK_END)
+    for _ in range(10):
+        _postar_tecla(busca, VK_BACK)
+    for letra in ativo:
+        _PostMessage(busca, WM_CHAR, ord(letra), 1)
+        time.sleep(0.09)
+    time.sleep(0.8)
+    _postar_tecla(busca, VK_RETURN)
     time.sleep(1.5)
     vistos = atual()
     if ativo not in vistos:
@@ -921,6 +925,26 @@ VK_UP = 0x26
 VK_DOWN = 0x28
 WM_KEYDOWN = 0x0100
 WM_KEYUP = 0x0101
+
+
+VK_BACK, VK_RETURN, VK_END, WM_CHAR = 0x08, 0x0D, 0x23, 0x0102
+
+
+class _GUITHREADINFO(ctypes.Structure):
+    _fields_ = ([("cbSize", ctypes.wintypes.DWORD), ("flags", ctypes.wintypes.DWORD)]
+                + [(n, ctypes.wintypes.HWND) for n in (
+                    "hwndActive", "hwndFocus", "hwndCapture", "hwndMenuOwner",
+                    "hwndMoveSize", "hwndCaret")]
+                + [("rcCaret", ctypes.wintypes.RECT)])
+
+
+def _foco(conn: ConexaoProfit) -> Optional[int]:
+    """Controle do Profit que está com o foco do teclado."""
+    info = _GUITHREADINFO()
+    info.cbSize = ctypes.sizeof(info)
+    thread = _GetWindowThreadProcessId(conn.hwnd_principal, None)
+    ctypes.windll.user32.GetGUIThreadInfo(thread, ctypes.byref(info))
+    return info.hwndFocus
 
 
 def _postar_tecla(hwnd: int, vk: int):

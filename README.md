@@ -124,8 +124,8 @@ Um pregão inteiro leva cerca de **1 hora** em 10x. Deixe o Profit aberto e o Wi
 desbloqueado; o servidor impede o PC de dormir durante o teste. Pode fechar o Claude: para parar
 antes, peça *"cancele o teste"*. Os relatórios ficam em `experimentos/`, só no seu computador.
 
-Alguns passos usam o mouse de verdade por um instante. Evite mexer no Profit enquanto o teste
-começa e termina um dia.
+Os comandos vão direto para o Profit, sem usar seu mouse. A exceção é abrir a janela de Automação
+quando ela está fechada. Só não mexa no Replay nem na Automação durante o teste.
 
 ## 🧰 Ferramentas
 
@@ -230,8 +230,9 @@ proprietária ([exemplo](profit_mcp/config/local.exemplo.json)).
 
 ## ⚠️ Limites conhecidos
 
-- Testado só no Profit Pro **5.0.4.44**, em Windows 10, tela 1920x1080 a 100%. Outras versões
-  ou escalas podem precisar de ajuste.
+- Testado só no Profit Pro **5.0.4.44**, em Windows 10, tela 1920x1080 a 100%. O código se
+  ajusta a outras escalas do Windows (125%, 150%), mas isso ainda não foi testado na prática.
+  Outras versões do Profit podem precisar de ajuste.
 - A troca automática de contrato só conhece o **WIN**.
 - Criar a automação, zerar posição e escolher a carteira do relatório continuam com você. O
   diagnóstico avisa quando falta algo disso.
@@ -240,7 +241,7 @@ proprietária ([exemplo](profit_mcp/config/local.exemplo.json)).
 ## 🧭 Próximos passos
 
 - [ ] Contratos de WDO e outros ativos
-- [ ] Testar em outras versões do Profit e escalas de tela
+- [ ] Testar na prática em outras escalas do Windows e versões do Profit
 
 Ideias e problemas são bem-vindos nas
 [issues](https://github.com/RyanGomesTrade/ProfitPro-MCP/issues). Antes de anexar uma imagem ou

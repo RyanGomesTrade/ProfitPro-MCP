@@ -147,6 +147,25 @@ def test_alerta_quando_nao_pausa():
             automacao.pausar_estrategia, jobs.PASTA_JOBS = original, pasta
 
 
+def test_escala_do_windows():
+    from profit_mcp.profit import conector, dpi  # noqa: F401  (carrega o pywinauto)
+    assert dpi.nivel_atual() == 0               # o pywinauto não trocou o modo
+    with dpi.fisico():
+        assert dpi.nivel_atual() == 2
+    assert dpi.nivel_atual() == 0
+    try:
+        with dpi.fisico():
+            raise ValueError
+    except ValueError:
+        pass
+    assert dpi.nivel_atual() == 0               # volta mesmo com erro
+
+
+def test_clique_real_so_no_profit():
+    from profit_mcp.profit.dpi import clicar_real
+    assert _recusa(clicar_real, 5, 5, pid=0)    # nenhum processo tem pid 0: recusa sem clicar
+
+
 def test_previsao():
     dias = [jobs.ResultadoDia("a", "rodando"), jobs.ResultadoDia("b")]
     j = _job(status="rodando", horario="17:30:00", dias=dias)
