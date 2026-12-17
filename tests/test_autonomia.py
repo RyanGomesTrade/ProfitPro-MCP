@@ -32,6 +32,21 @@ def test_calendario():
     assert len(pregoes(date(2024, 1, 1), date(2024, 12, 31))) == 251
     assert date(2025, 3, 4) in feriados(2025) and date(2025, 6, 19) in feriados(2025)
     assert date(2026, 11, 20) in feriados(2026) and date(2023, 11, 20) not in feriados(2023)
+    assert date(2023, 12, 29) in feriados(2023) and date(2023, 12, 28) not in feriados(2023)
+    assert date(2022, 12, 30) in feriados(2022) and date(2024, 12, 31) in feriados(2024)
+    assert date(2024, 12, 30) not in feriados(2024)
+
+
+def test_lista_de_datas():
+    from profit_mcp.calendario import lista
+    hoje = date(2026, 12, 17)
+    dias = lista("15/12/2023..31/12/2023, 15/12/2024..31/12/2024", hoje)
+    assert len(dias) == 18 and dias[0] == date(2023, 12, 15) and dias[-1] == date(2024, 12, 30)
+    assert date(2023, 12, 29) not in dias and date(2024, 12, 24) not in dias
+    assert lista("11/12/2026, 2026-12-10, 11/12/2026", hoje) == [date(2026, 12, 10),
+                                                                date(2026, 12, 11)]
+    for ruim in ("", "13/12/2026", "17/12/2026", "x"):
+        assert _recusa(lista, ruim, hoje), ruim
 
 
 def test_periodo():

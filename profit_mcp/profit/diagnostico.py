@@ -242,8 +242,12 @@ def _estrategia(p: Preparo, conn: ConexaoProfit, pedido: str, ativo: str,
     p.nomes = [a.nome for a in listar_automacoes(conn)]
     p.estrategia = escolher_nome(pedido, p.nomes)
     limpo = lambda s: s.upper().replace("[R]", "").strip()
-    criar = lambda a: (f"criar no Profit a automação de '{p.estrategia}' no ativo [R]{a}, em conta "
-                       "Simulador")
+    def criar(*ativos: str) -> str:
+        lista = [f"[R]{a}" for a in ativos]
+        quais = lista[0] if len(lista) == 1 else ", ".join(lista[:-1]) + " e " + lista[-1]
+        return (f"criar no Profit a automação de '{p.estrategia}' "
+                f"{'no ativo' if len(lista) == 1 else 'em cada um destes ativos:'} {quais}, "
+                "em conta Simulador")
     if ativo:  # contrato escrito por extenso é respeitado; raiz (WDO) segue a data
         from .replay import RAIZES
         pedido = limpo(ativo)
@@ -255,12 +259,21 @@ def _estrategia(p: Preparo, conn: ConexaoProfit, pedido: str, ativo: str,
             return FALTA, achado.erro, achado.resolver or (
                 criar(achado.sugestao + " (ou no ativo que ela usa)") if achado.sugestao else "")
         p.ativos = ativos_dos_dias(achado.ativo, dias)
-    nomes = sorted(set(p.ativos.values())) or [""]
+    nomes = sorted(set(p.ativos.values()), key=lambda a: min(
+        d for d, x in p.ativos.items() if x == a)) or [""]
+    faltam, leituras = [], {}
     for a in nomes:
         try:
-            palavras = resultado_instancia(p.estrategia, a, conn)
+            leituras[a] = resultado_instancia(p.estrategia, a, conn)
         except RuntimeError as e:
-            return (FALTA, str(e), criar(a) if "não tem instância" in str(e) else "")
+            if "não tem instância" not in str(e):
+                return FALTA, str(e), ""
+            faltam.append(a)
+    if faltam:  # todos de uma vez: o usuário cria tudo antes de chamar de novo
+        dias = lambda a: sum(x == a for x in p.ativos.values())
+        return (FALTA, "faltam automações de Replay: " + ", ".join(
+                    f"[R]{a} ({dias(a)} pregão(ões))" for a in faltam), criar(*faltam))
+    for a, palavras in leituras.items():
         if tem_posicao(palavras):
             return (FALTA, f"a instância [R]{a} está com posição aberta",
                     f"zerar no Profit a posição de '{p.estrategia}' no Replay")

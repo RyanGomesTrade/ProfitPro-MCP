@@ -920,7 +920,8 @@ def profit_diagnostico(estrategia: str = "") -> str:
 
 
 @mcp.tool()
-def testar_estrategia(estrategia: str, inicio: str = "", fim: str = "", experimento: str = "",
+def testar_estrategia(estrategia: str, inicio: str = "", fim: str = "", datas: str = "",
+                      experimento: str = "",
                       ativo: str = "", velocidade: float = 10, horario_fim: str = "18:30:00",
                       aceitar_aviso: bool = False, descartar_replay: bool = False,
                       so_planejar: bool = False) -> str:
@@ -936,6 +937,9 @@ def testar_estrategia(estrategia: str, inicio: str = "", fim: str = "", experime
         estrategia: Nome, ou parte do nome, da estratégia na Automação do Profit.
         inicio: Primeiro dia, dd/mm/aaaa. Vazio = último pregão encerrado.
         fim: Último dia, dd/mm/aaaa. Vazio = só o dia de início.
+        datas: Em vez de início/fim, várias datas ou períodos separados por vírgula
+            (ex.: "15/12/2023..31/12/2023, 15/12/2024..31/12/2024"). Fim de semana e
+            feriado dentro de um período são pulados.
         experimento: Nome para guardar o resultado. Vazio = criado a partir da estratégia e datas.
         ativo: WIN ou WDO usa o contrato de cada data; um código completo (WDOF27) vale para
             todos os dias. Vazio = descobre pela instância [R] da estratégia.
@@ -947,7 +951,7 @@ def testar_estrategia(estrategia: str, inicio: str = "", fim: str = "", experime
     """
     import re as _re
 
-    from .calendario import periodo
+    from .calendario import lista, periodo
     from .jobs.replay_dia import iniciar
     from .profit.diagnostico import preparar
     from .profit.replay import raiz_do_contrato
@@ -959,7 +963,7 @@ def testar_estrategia(estrategia: str, inicio: str = "", fim: str = "", experime
     if not 0 < velocidade <= 10:
         return "❌ velocidade entre 0 e 10"
     try:
-        dias = periodo(inicio, fim)
+        dias = lista(datas) if datas else periodo(inicio, fim)
     except RuntimeError as e:
         return f"❌ {e}"
 
