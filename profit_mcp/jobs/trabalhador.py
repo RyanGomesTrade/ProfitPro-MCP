@@ -42,7 +42,7 @@ def main(job_id: str) -> int:
         return 1
     # fora da thread principal: nela o pywinauto já fixou outro modo de COM
     t = threading.Thread(target=replay_dia._rodar, args=(
-        job, pasta, lambda arq: servidor._importar_export(job.experimento, arq)))
+        job, pasta, lambda arq, exp=None: servidor._importar_export(exp or job.experimento, arq)))
     t.start()
     t.join()
     final = replay_dia.ler(job_id)

@@ -46,7 +46,8 @@ roda no seu PC e deixa o Claude operar o **Replay** do Profit Pro por você:
 | 📊 **Métricas e Excel** | Taxa de acerto, payoff, fator de lucro, drawdown, sequências e curva de capital |
 | 🔬 **Raio-X da estratégia** | Resultado por horário, dia, lado, quantidade e duração, peso dos piores dias e efeito dos custos |
 | 🕰️ **Contrato certo em cada data** | Mini índice e mini dólar: em 12/12/2025 usa WINZ25 ou WDOF26, inclusive em anos anteriores |
-| 🔍 **Comparação** | Coloca dois ou mais experimentos lado a lado |
+| 🔍 **Várias estratégias juntas** | Roda mais de uma no mesmo replay e exporta cada carteira no seu experimento |
+| 🧩 **Automações de Replay** | Copia a automação `[R]` que você já tem para o ativo de cada data, na mesma conta e com os mesmos parâmetros |
 | 🛑 **Para quando estranha** | Caixa desconhecida, posição herdada ou relatório em outra conta interrompem o lote |
 
 ## ⚙️ Como funciona
@@ -115,7 +116,7 @@ Está tudo pronto para testar a minha_estrategia no Profit?
 Teste a minha_estrategia no último pregão e me diga onde ela ganha e onde perde.
 ```
 ```text
-Teste a minha_estrategia de 01/12 a 05/12.
+Teste a estrategia_a e a estrategia_b juntas em dezembro de 2023 e de 2024.
 ```
 ```text
 Analise o experimento 1: onde a estratégia perde mais?
@@ -234,9 +235,10 @@ proprietária ([exemplo](profit_mcp/config/local.exemplo.json)).
 - Testado só no Profit Pro **5.0.4.44**, em Windows 10, tela 1920x1080, com a escala do Windows
   em 100% e 125%. Outras escalas devem funcionar, mas não foram testadas. Outras versões do
   Profit podem precisar de ajuste.
-- A troca automática de contrato conhece **WIN, WDO, IND e DOL**. Para outros ativos, o teste
-  usa sempre o mesmo. Cada contrato precisa da sua automação `[R]` criada no Profit.
-- Criar a automação, zerar posição e escolher a carteira do relatório continuam com você. O
+- A troca automática de contrato conhece **WIN, WDO, IND e DOL**. Contrato já vencido não
+  recebe a série de candles do servidor, então o teste usa a série contínua (WINFUT...).
+  Para outros ativos, o teste usa sempre o mesmo.
+- Criar a primeira automação `[R]` da estratégia e zerar posição continuam com você. O
   diagnóstico avisa quando falta algo disso.
 - Resultado em Replay não garante resultado em conta real.
 

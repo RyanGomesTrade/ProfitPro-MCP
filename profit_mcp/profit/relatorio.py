@@ -151,11 +151,12 @@ def _esperar(cond, timeout: float, passo: float = 0.3):
     return None
 
 
-def exportar_operacoes(destino: Path, conn: Optional[ConexaoProfit] = None) -> Path:
+def exportar_operacoes(destino: Path, conn: Optional[ConexaoProfit] = None,
+                       rel: Optional[int] = None) -> Path:
     """Exporta a aba aberta do Relatório de Performance para `destino` (.csv).
 
     Nunca sobrescreve: se o arquivo existir, recusa. Qualquer diálogo inesperado
-    é cancelado e a função para.
+    é cancelado e a função para. `rel`: janela do relatório a usar (padrão: a visível).
     """
     conn = conn or exigir_conexao()
     destino = Path(destino).resolve()
@@ -167,7 +168,9 @@ def exportar_operacoes(destino: Path, conn: Optional[ConexaoProfit] = None) -> P
     if _dialogos(conn):
         raise RuntimeError("Já há um diálogo aberto no Profit: feche antes de exportar")
 
-    rel = abrir_relatorio(conn)
+    rel = rel or abrir_relatorio(conn)
+    from .automacao import _trazer
+    _trazer(conn, rel)
     botao = next((b for b in _uia(rel).descendants(control_type="Button")
                   if b.element_info.name == "Exportar"), None)
     if not botao:

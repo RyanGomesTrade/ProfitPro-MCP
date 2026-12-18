@@ -835,7 +835,7 @@ def definir_data(data: str, conn: Optional[ConexaoProfit] = None) -> str:
     return lida
 
 
-MAX_DIAS_DATA = 800  # ~0,1 s por tecla (dois anos ≈ 80 s)
+MAX_DIAS_DATA = 1500  # ~0,1 s por tecla (quatro anos ≈ 2,5 min)
 
 _RE_TICKER = re.compile(r"[A-Z]{3,7}\d{0,2}|[A-Z]{3,6}\$N?")
 _LETRAS_MES = "FGHJKMNQUVXZ"  # janeiro a dezembro
@@ -881,11 +881,33 @@ def contrato_da_data(raiz: str, data: str) -> str:
     return f"{raiz}{_LETRAS_MES[mes - 1]}{ano % 100:02d}"
 
 
-def ativo_do_dia(pedido: str, data: str) -> str:
-    """Ativo do Replay no dia: raiz ("WDO") ou "auto" (= WIN) viram o contrato da data."""
+def ultimo_dia(raiz: str, contrato: str) -> date:
+    """Último dia de negociação do contrato (sem considerar feriados)."""
+    mes = _LETRAS_MES.index(contrato[len(raiz)]) + 1
+    ano = 2000 + int(contrato[-2:])
+    if raiz in _INDICE:
+        return vencimento_indice(ano, mes)
+    d = date(ano, mes, 1) - timedelta(days=1)  # dólar: último dia útil do mês anterior
+    while d.weekday() >= 5:
+        d -= timedelta(days=1)
+    return d
+
+
+def ativo_do_dia(pedido: str, data: str, hoje: Optional[date] = None) -> str:
+    """Ativo do Replay no dia: raiz ("WDO") ou "auto" (= WIN) viram o contrato da data.
+
+    Contrato já vencido vira a série contínua (WINFUT...): o Replay toca os negócios dele, mas
+    o servidor não manda à automação a série de candles de contrato vencido ("os dados da
+    série não foram recebidos do servidor"). Visto em 17/12/2026 até com o WINQ26.
+    """
     p = pedido.strip().upper()
     p = "WIN" if p == "AUTO" else p
-    return contrato_da_data(p, data) if p in RAIZES else p
+    if p not in RAIZES:
+        return p
+    contrato = contrato_da_data(p, data)
+    if ultimo_dia(p, contrato) < (hoje or date.today()):
+        return f"{p}FUT"
+    return contrato
 
 
 def definir_ativo(ativo: str, conn: Optional[ConexaoProfit] = None) -> str:
@@ -910,7 +932,14 @@ def definir_ativo(ativo: str, conn: Optional[ConexaoProfit] = None) -> str:
         raise RuntimeError("Campo de ativo não encontrado no painel de Replay")
 
     def atual() -> List[str]:
-        return _RE_TICKER.findall(" ".join((ler_texto(painel.hwnd) or "").split()))
+        # o OCR lê o U de WINFUT como "IJ" e às vezes não lê nada numa escala
+        achados: List[str] = []
+        for escala in (3, 4, 2):
+            texto = " ".join((ler_texto(painel.hwnd, escala) or "").split()).replace("IJ", "U")
+            achados += _RE_TICKER.findall(texto)
+            if ativo in achados:
+                break
+        return achados
 
     if ativo in atual():
         return ativo

@@ -31,6 +31,7 @@ class Preparo:
     itens: List[Item] = field(default_factory=list)
     estrategia: str = ""                     # nome exato na Automação
     nomes: List[str] = field(default_factory=list)  # todas as estratégias da Automação
+    criadas: List[str] = field(default_factory=list)  # instâncias [R] criadas agora
     ativos: Dict[date, str] = field(default_factory=dict)
 
     @property
@@ -73,12 +74,13 @@ def escolher_nome(pedido: str, nomes: Sequence[str]) -> str:
                        f"{', '.join(nomes) or 'nenhuma'}")
 
 
-def ativos_dos_dias(ativo: str, dias: Sequence[date]) -> Dict[date, str]:
+def ativos_dos_dias(ativo: str, dias: Sequence[date],
+                    hoje: Optional[date] = None) -> Dict[date, str]:
     """Ativo do Replay em cada dia. Contrato (WINZ26) ou raiz (WDO): o contrato de cada data;
     outro ativo: o mesmo sempre."""
     from .replay import ativo_do_dia, raiz_do_contrato
-    pedido = raiz_do_contrato(ativo) or ativo
-    return {d: ativo_do_dia(pedido, d.strftime("%d/%m/%Y")) for d in dias}
+    pedido = raiz_do_contrato(ativo) or (ativo[:-3] if ativo.endswith("FUT") else ativo)
+    return {d: ativo_do_dia(pedido, d.strftime("%d/%m/%Y"), hoje) for d in dias}
 
 
 def _item(p: Preparo, nome: str, f: Callable[[], Tuple[str, str, str]]) -> bool:
@@ -185,7 +187,9 @@ def _replay(conn: ConexaoProfit, descartar: bool) -> Tuple[str, str, str]:
 
 def _relatorio(p: Preparo, conn: ConexaoProfit) -> Tuple[str, str, str]:
     from .relatorio import CERTA, OUTRA, abrir_relatorio, carteira_do_relatorio
-    if not p.estrategia:
+    if p.estrategia:  # o job abre o relatório pela instância, já na carteira certa
+        return OK, "aberto pela automação no fim de cada dia, na carteira dela", ""
+    if True:
         abrir_relatorio(conn)
         return OK, "aberto", ""
     situacao, nome = carteira_do_relatorio(p.estrategia, p.nomes, conn)
@@ -237,11 +241,13 @@ def _ativo_da_automacao(conn: ConexaoProfit, nome: str, dias: Sequence[date],
 
 
 def _estrategia(p: Preparo, conn: ConexaoProfit, pedido: str, ativo: str,
-                dias: Sequence[date]) -> Tuple[str, str, str]:
+                dias: Sequence[date], criar: bool = False) -> Tuple[str, str, str]:
     from .automacao import _instancia, listar_automacoes, resultado_instancia, tem_posicao
     p.nomes = [a.nome for a in listar_automacoes(conn)]
     p.estrategia = escolher_nome(pedido, p.nomes)
     limpo = lambda s: s.upper().replace("[R]", "").strip()
+    pode_criar = criar
+
     def criar(*ativos: str) -> str:
         lista = [f"[R]{a}" for a in ativos]
         quais = lista[0] if len(lista) == 1 else ", ".join(lista[:-1]) + " e " + lista[-1]
@@ -269,19 +275,33 @@ def _estrategia(p: Preparo, conn: ConexaoProfit, pedido: str, ativo: str,
             if "não tem instância" not in str(e):
                 return FALTA, str(e), ""
             faltam.append(a)
+    if faltam and pode_criar:  # duplica a instância [R] que já existe, contrato a contrato
+        from .automacao import criar_instancia_replay, resultado_instancia as ler
+        for a in list(faltam):
+            primeiro = min(d for d, x in p.ativos.items() if x == a).strftime("%d/%m/%Y")
+            try:
+                criar_instancia_replay(p.estrategia, a, primeiro, conn)
+                leituras[a] = ler(p.estrategia, a, conn)
+                faltam.remove(a)
+                p.criadas.append(a)
+            except RuntimeError as e:
+                return FALTA, f"não consegui criar [R]{a}: {e}", ""
     if faltam:  # todos de uma vez: o usuário cria tudo antes de chamar de novo
         dias = lambda a: sum(x == a for x in p.ativos.values())
         return (FALTA, "faltam automações de Replay: " + ", ".join(
-                    f"[R]{a} ({dias(a)} pregão(ões))" for a in faltam), criar(*faltam))
+                    f"[R]{a} ({dias(a)} pregão(ões))" for a in faltam),
+                criar(*faltam) + " (ou autorizar que eu crie, com criar_automacoes=True)")
     for a, palavras in leituras.items():
         if tem_posicao(palavras):
             return (FALTA, f"a instância [R]{a} está com posição aberta",
                     f"zerar no Profit a posição de '{p.estrategia}' no Replay")
-    return OK, f"{p.estrategia}" + (f" em {', '.join('[R]' + a for a in nomes)}" if dias else ""), ""
+    criadas = f"; criei {', '.join('[R]' + a for a in p.criadas)}" if p.criadas else ""
+    return (OK, f"{p.estrategia}" + (f" em {', '.join('[R]' + a for a in nomes)}" if dias else "")
+            + criadas, "")
 
 
 def preparar(estrategia: str = "", dias: Sequence[date] = (), ativo: str = "",
-             descartar_replay: bool = False) -> Preparo:
+             descartar_replay: bool = False, criar_automacoes: bool = False) -> Preparo:
     """Roda as checagens na ordem; para nas que tornam as seguintes inúteis."""
     p = Preparo()
     if not _item(p, "Profit", _conexao):
@@ -295,6 +315,7 @@ def preparar(estrategia: str = "", dias: Sequence[date] = (), ativo: str = "",
         return p
     _item(p, "Painel de Replay", lambda: _replay(conn, descartar_replay))
     if estrategia:
-        _item(p, "Estratégia", lambda: _estrategia(p, conn, estrategia, ativo, dias))
+        _item(p, "Estratégia", lambda: _estrategia(p, conn, estrategia, ativo, dias,
+                                                   criar_automacoes))
     _item(p, "Relatório de Performance", lambda: _relatorio(p, conn))
     return p

@@ -86,6 +86,8 @@ class EstadoJob:
     fim: Optional[str] = None
     eventos: List[str] = field(default_factory=list)
     alertas: List[str] = field(default_factory=list)  # o usuário precisa saber
+    # estratégia → experimento, quando cada uma tem o seu (cada carteira exporta à parte)
+    experimentos: Dict[str, str] = field(default_factory=dict)
     pid: Optional[int] = None         # processo do trabalhador
     pid_profit: Optional[int] = None  # instância fixa (regra 2)
 
@@ -213,7 +215,8 @@ def _evento(job: EstadoJob, texto: str):
 def iniciar(datas: List[str], experimento: str, velocidade: float, horario_fim: str,
             exportar: bool,
             estrategias: Optional[List[str]] = None, ativo_estrategia: str = "",
-            aceitar_aviso: bool = False, ativo_replay: str = "") -> EstadoJob:
+            aceitar_aviso: bool = False, ativo_replay: str = "",
+            experimentos: Optional[Dict[str, str]] = None) -> EstadoJob:
     """Dispara o processo do job. Exige conexão: o job usa essa mesma instância."""
     from ..profit.conector import exigir_conexao
     if not datas:
@@ -225,6 +228,7 @@ def iniciar(datas: List[str], experimento: str, velocidade: float, horario_fim: 
                     datas=list(datas), estrategias=list(estrategias or []),
                     ativo_estrategia=ativo_estrategia, aceitar_aviso=aceitar_aviso,
                     ativo_replay=ativo_replay.strip(),
+                    experimentos=dict(experimentos or {}),
                     dias=[ResultadoDia(d) for d in datas],
                     pid_profit=exigir_conexao().pid)
     with _lock:
@@ -385,11 +389,17 @@ def _executar(job: EstadoJob, pasta: Path, importar: Callable[[Path], str]):
                  f"fim {job.horario_fim}, estratégias {', '.join(job.estrategias) or '-'}")
     if ler_estado_replay().progresso != SEM_DADOS:
         raise RuntimeError("Replay já tem dados carregados; finalize antes de iniciar o job")
-    _conferir_carteira_antes(job)
 
     seguidas = 0
     estimativa = DURACAO_DIA_PADRAO
+    cancel = _cancelar[job.id]
     for n, dia in enumerate(job.dias):
+        if cancel.is_set():  # o pedido pode chegar entre um dia e outro
+            for d in job.dias[n:]:
+                d.status = "cancelado"
+            job.status = "cancelado"
+            _evento(job, "cancelado")
+            return
         if n > 0:  # descarrega o dia anterior (dados do próprio job)
             estado = ler_estado_replay()
             if estado.progresso != SEM_DADOS:
@@ -479,13 +489,13 @@ def _conferir_carteira_antes(job: EstadoJob):
     _evento(job, "não reconheci a carteira do Relatório de Performance")
 
 
-def _conferir_conta_relatorio(job: EstadoJob, mantidas: int):
+def _conferir_conta_relatorio(job: EstadoJob, mantidas: int, so: Optional[str] = None):
     """Export vazio mas a grade mostra resultado da estratégia no dia = o Relatório de
     Performance está em outra conta. Seguir só geraria dias vazios."""
     if mantidas or not job.estrategias:
         return
     from ..profit.automacao import resultado_instancia, valores_nao_zero
-    for nome in job.estrategias:
+    for nome in ([so] if so else job.estrategias):
         try:
             valores = valores_nao_zero(resultado_instancia(nome, job.ativo_estrategia))
         except Exception as e:
@@ -630,13 +640,46 @@ def _rodar_dia(job: EstadoJob, dia: ResultadoDia, pasta: Path,
         job.status = "exportando"
         _salvar(job)
         base = f"operacoes_{job.data.replace('/', '-')}_{datetime.now():%H%M%S}"
-        arquivo = exportar_operacoes(pasta / f"{base}.csv")
-        do_dia = pasta / f"{base}_dia.csv"
-        mantidas, fora = filtrar_dia(arquivo, job.data, do_dia)
-        _evento(job, f"exportado {arquivo.name}: {mantidas} operação(ões) de {job.data}"
-                     + (f", {fora} de outras datas ignoradas" if fora else ""))
-        job.arquivo, dia.arquivo = str(arquivo), str(arquivo)
-        _conferir_conta_relatorio(job, mantidas)
-        job.resultado_importacao = dia.importacao = importar(do_dia)
+        if not job.estrategias:
+            arquivo = exportar_operacoes(pasta / f"{base}.csv")
+            _importar_dia(job, dia, arquivo, base, pasta, importar, None)
+        # o relatório aberto pela instância já vem na carteira dela: sem escolher conta,
+        # e cada estratégia (cada carteira) sai num arquivo e num experimento próprios
+        from ..profit.automacao import abrir_relatorio_da_instancia, fechar_janela
+        resumo = []
+        for nome in job.estrategias:
+            exp = job.experimentos.get(nome, job.experimento)
+            destino = _pasta_do(exp, pasta, job)
+            rel = abrir_relatorio_da_instancia(nome, job.ativo_estrategia)
+            try:
+                arquivo = exportar_operacoes(destino / f"{base}.csv", rel=rel)
+            finally:
+                fechar_janela(rel)
+            resumo.append(_importar_dia(job, dia, arquivo, base, destino, importar,
+                                        nome if job.experimentos else None, exp))
+        if resumo:
+            job.resultado_importacao = dia.importacao = "\n".join(resumo)
         job.status = "rodando"
     return True
+
+
+def _pasta_do(exp: str, padrao: Path, job: EstadoJob) -> Path:
+    if exp == job.experimento:
+        return padrao
+    from .. import servidor
+    return servidor._pasta_experimento(exp)
+
+
+def _importar_dia(job: EstadoJob, dia: ResultadoDia, arquivo: Path, base: str, pasta: Path,
+                  importar: Callable[..., str], nome: Optional[str],
+                  exp: Optional[str] = None) -> str:
+    do_dia = pasta / f"{base}_dia.csv"
+    mantidas, fora = filtrar_dia(arquivo, job.data, do_dia)
+    quem = f"{nome}: " if nome else ""
+    _evento(job, f"{quem}exportado {arquivo.name}: {mantidas} operação(ões) de {job.data}"
+                 + (f", {fora} de outras datas ignoradas" if fora else ""))
+    job.arquivo, dia.arquivo = str(arquivo), str(arquivo)
+    _conferir_conta_relatorio(job, mantidas, nome)
+    texto = importar(do_dia, exp) if exp else importar(do_dia)
+    job.resultado_importacao = dia.importacao = texto
+    return texto

@@ -364,6 +364,7 @@ def _normalizar_ativo(texto: str) -> str:
         resto = re.sub(r"^\[R[\])Il1|]?", "", t)
         resto = resto.replace("w1N", "WIN").replace("1N", "IN")
         resto = re.sub(r"^[Ww][Dd][0Oo]", "WDO", resto)  # O lido como zero
+        resto = resto.replace("IJ", "U")                   # WINFUT lido WINFIJT
         return "[R]" + resto
     return t
 
@@ -562,6 +563,19 @@ class ResultadoAcao:
     aviso_recusado: Optional[str] = None
 
 
+INICIO_MAXIMO = 300  # s
+
+
+def _esperar_assentar(conn: ConexaoProfit, nome: str, ativo: str) -> Instancia:
+    """Se a instância está "Iniciando", espera ela terminar (ligar ou desistir)."""
+    inst = _instancia(conn, nome, ativo)[2]
+    fim = time.time() + INICIO_MAXIMO
+    while inst.status == "Iniciando" and time.time() < fim:
+        time.sleep(3)
+        inst = _instancia(conn, nome, ativo)[2]
+    return inst
+
+
 def iniciar_estrategia(nome: str, ativo: str = "", aceitar_aviso: bool = False,
                        conn: Optional[ConexaoProfit] = None) -> ResultadoAcao:
     """Inicia a instância do Replay de uma estratégia (botão de status da linha).
@@ -594,7 +608,9 @@ def iniciar_estrategia(nome: str, ativo: str = "", aceitar_aviso: bool = False,
         _, _, i = _instancia(conn, nome, inst.ativo)
         ultimo["s"] = i.status
         return i if i.status == "Executando" else None
-    depois = _esperar(iniciou, 60, 2.0)  # "Iniciando NN%" leva uns 10 s
+    # "Iniciando NN%" leva uns 10 s no contrato vigente e minutos na série contínua de
+    # anos atrás (carrega o histórico): visto mais de 60 s no WINFUT de 2023
+    depois = _esperar(iniciou, INICIO_MAXIMO, 2.0)
     if not depois:
         raise RuntimeError(f"Cliquei para iniciar '{nome}' ({inst.ativo}) e ficou "
                            f"'{ultimo.get('s')}' (esperado Executando)")
@@ -611,6 +627,7 @@ def pausar_estrategia(nome: str, ativo: str = "",
     if _caixas(conn):
         raise RuntimeError("Há um diálogo do Profit aberto: resolva antes (regra 8)")
 
+    _esperar_assentar(conn, nome, ativo)  # "Iniciando" ainda não aceita o clique
     grade, a, inst = _instancia(conn, nome, ativo)
     if inst.status == "Pausado":
         return ResultadoAcao(nome, inst.ativo, inst.periodo, inst.status)
@@ -664,3 +681,144 @@ def tem_posicao(palavras: List[str]) -> bool:
     """Palavras de resultado_instancia: posição aberta aparece como "2 C" / "1 V"
     e o botão "Zerar" (que nunca é clicado, regra 4)."""
     return any(p in ("C", "V", "Zerar") or re.fullmatch(r"\d+[CV]", p) for p in palavras)
+
+
+# ── criar instância de Replay ─────────────────────────────────
+# "⋯" da linha da instância → "Duplicar com outro ativo" abre a busca de ativos
+# (TNewTickerForm). Nela, o contrato que está carregado no Replay aparece com a bolsa
+# "Replay"; contrato vencido só aparece assim. A cópia leva a conta e os parâmetros da
+# instância de origem. O menu também tem Zerar e Excluir: só se aciona item pelo nome.
+
+DUPLICAR = "Duplicar com outro ativo"
+
+
+def _menu_da_instancia(conn: ConexaoProfit, grade: int, inst: Instancia) -> int:
+    r = ctypes.wintypes.RECT()
+    _user32.GetWindowRect(grade, ctypes.byref(r))
+    _clicar_grade(grade, r.right - r.left - 28, inst.y)  # "⋯" da linha
+    popup = _esperar(lambda: _popup_menu(conn), 3, 0.2)
+    if not popup:
+        raise RuntimeError("O menu da instância não abriu")
+    return popup
+
+
+def _acionar_item(popup: int, nome: str):
+    from pywinauto.controls.uiawrapper import UIAWrapper
+    from pywinauto.uia_element_info import UIAElementInfo
+    item = next((e for e in UIAWrapper(UIAElementInfo(popup)).descendants(
+        control_type="MenuItem") if e.window_text() == nome), None)
+    if not item:
+        raise RuntimeError(f"Item '{nome}' não está no menu da instância")
+    item.invoke()
+
+
+def _busca_de_ativo(conn: ConexaoProfit) -> Optional[int]:
+    from .conector import pid_da_janela
+    achados: List[int] = []
+    _user32.EnumWindows(_ENUM(lambda h, _: (achados.append(h) if (
+        _classe(h) == "TNewTickerForm" and _user32.IsWindowVisible(h)
+        and pid_da_janela(h) == conn.pid) else None) or True), 0)
+    return achados[0] if achados else None
+
+
+def criar_instancia_replay(nome: str, contrato: str, data: str,
+                           conn: Optional[ConexaoProfit] = None) -> Instancia:
+    """Cria a instância [R]<contrato> de uma estratégia duplicando uma instância [R] dela
+    que já esteja em conta Simulador (mesma conta e mesmos parâmetros).
+
+    `data` é um pregão do contrato: o Replay precisa estar com ele carregado para o
+    contrato aparecer na busca. Deixa o Replay assim, sem dar play.
+    """
+    from .estado import exigir_modo_seguro
+    from .replay import (CARREGANDO, SEM_DADOS, definir_ativo, definir_data,
+                         fechar_aviso_requisitar, finalizar_replay, ler_estado_replay,
+                         requisitar_insistindo)
+    conn = conn or exigir_conexao()
+    exigir_modo_seguro(conn)
+    contrato = contrato.upper().replace("[R]", "")
+    try:
+        return _instancia(conn, nome, contrato)[2]  # já existe
+    except RuntimeError as e:
+        if "não tem instância" not in str(e):
+            raise
+    grade = abrir_automacoes(conn)
+    a = _achar(conn, grade, nome)
+    origem = next((i for i in _seguidas(_subir_linha(grade, a)) if i.replay), None)
+    if origem is None:
+        origem = _instancia(conn, nome, "")[2]  # erro claro se não houver nenhuma [R]
+    if not origem.conta_simulador:
+        raise RuntimeError(f"A instância de origem {origem.ativo} não está no Simulador")
+
+    estado = ler_estado_replay(conn)
+    if estado.em_execucao:
+        raise RuntimeError("O Replay está rodando: não mexo nele para criar a automação")
+    if not (estado.progresso == "Pronto" and (estado.ativo or "").upper() == contrato):
+        if estado.progresso not in (None, SEM_DADOS):
+            finalizar_replay(conn)
+        definir_ativo(contrato, conn)
+        definir_data(data, conn)
+        estado = requisitar_insistindo(conn=conn)
+        while estado.progresso == CARREGANDO:
+            time.sleep(1)
+            estado = ler_estado_replay(conn)
+        fechar_aviso_requisitar(conn)
+        if (estado.ativo or "").upper() != contrato:
+            raise RuntimeError(f"O Replay não carregou {contrato} em {data}")
+
+    grade, a, origem = _instancia(conn, nome, origem.ativo)  # posição atual da linha
+    _acionar_item(_menu_da_instancia(conn, grade, origem), DUPLICAR)
+    busca = _esperar(lambda: _busca_de_ativo(conn), 5)
+    if not busca:
+        raise RuntimeError("A busca de ativo não abriu")
+    lista = next((h for h in _descendentes(busca) if _classe(h) == "TGridView"), None)
+    primeira = ""
+    for _ in range(6):
+        time.sleep(0.5)
+        primeira = " ".join(p.texto for p in sorted(ler_palavras(lista, 2), key=lambda p: p.x)
+                            if p.cy < 24) if lista else ""
+        if primeira:
+            break
+    from .replay import _foco, _postar_tecla
+    if not (primeira.split()[:1] == [contrato] and "Replay" in primeira):
+        _postar_tecla(_foco(conn) or busca, 0x1B)  # Esc: fecha sem escolher
+        raise RuntimeError(f"A busca não ofereceu {contrato} do Replay (1ª linha: "
+                           f"'{primeira[:60]}'): nada criado")
+    _postar_tecla(_foco(conn) or busca, 0x0D)  # Enter na 1ª linha
+    nova = _esperar(lambda: _tentar(lambda: _instancia(conn, nome, contrato)[2]), 15, 1.0)
+    if not nova:
+        raise RuntimeError(f"Confirmei {contrato}, mas a instância nova não apareceu")
+    log.info("Instância criada: %s [R]%s", nome, contrato)
+    return nova
+
+
+def _tentar(f):
+    try:
+        return f()
+    except RuntimeError:
+        return None
+
+
+def abrir_relatorio_da_instancia(nome: str, ativo: str,
+                                 conn: Optional[ConexaoProfit] = None) -> int:
+    """Abre, pelo menu da instância, um Relatório de Performance já na carteira dela e
+    devolve a janela. Quem abriu fecha (fechar_janela)."""
+    conn = conn or exigir_conexao()
+    antes = set(_relatorios(conn))
+    grade, _, inst = _instancia(conn, nome, ativo)
+    _acionar_item(_menu_da_instancia(conn, grade, inst), "Relatório de Performance")
+    novo = _esperar(lambda: next((h for h in _relatorios(conn) if h not in antes), None), 10)
+    if not novo:
+        raise RuntimeError(f"O relatório de {nome} [R]{ativo} não abriu")
+    time.sleep(2)  # carrega as operações
+    return novo
+
+
+def _relatorios(conn: ConexaoProfit) -> List[int]:
+    return [h for h in _descendentes(conn.hwnd_principal)
+            if _classe(h) == "TFinancialReportForm" and _user32.IsWindowVisible(h)]
+
+
+def fechar_janela(h: int):
+    """Fecha uma janela MDI que o próprio MCP abriu."""
+    _user32.PostMessageW(h, 0x0010, 0, 0)  # WM_CLOSE
+    _esperar(lambda: not _user32.IsWindowVisible(h), 5)

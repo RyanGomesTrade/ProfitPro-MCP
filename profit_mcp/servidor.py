@@ -87,8 +87,10 @@ vai levar. Pedido só sobre resultados já importados: listar_experimentos, metr
 analisar, sem tocar no Profit. Algo estranho na tela: profit_diagnostico e profit_screenshot.
 
 Decisões do usuário, nunca suas: aceitar_aviso=True (aviso do Profit sobre o código da
-estratégia) e descartar_replay=True. Zerar posição, trocar de conta, criar automação e cadastrar
-conta permitida são feitos por ele no Profit ou no terminal.
+estratégia), descartar_replay=True e criar_automacoes=True (cria as automações [R] que faltam
+copiando a que já existe). Zerar posição, trocar de conta, criar a primeira automação [R] e
+cadastrar conta permitida são feitos por ele no Profit ou no terminal. A carteira do relatório
+não precisa ser escolhida: o teste abre o relatório pela própria automação.
 
 Ao comentar resultados, descreva o que aconteceu no período testado, cite quantos dias e
 operações são e não prometa que se repete nem recomende operar em conta real.
@@ -924,7 +926,7 @@ def testar_estrategia(estrategia: str, inicio: str = "", fim: str = "", datas: s
                       experimento: str = "",
                       ativo: str = "", velocidade: float = 10, horario_fim: str = "18:30:00",
                       aceitar_aviso: bool = False, descartar_replay: bool = False,
-                      so_planejar: bool = False) -> str:
+                      criar_automacoes: bool = False, so_planejar: bool = False) -> str:
     """Testa uma estratégia no Replay do começo ao fim. É a ferramenta principal.
 
     Confere o ambiente, abre o que faltar, escolhe os pregões (pula fim de semana e feriado)
@@ -934,7 +936,9 @@ def testar_estrategia(estrategia: str, inicio: str = "", fim: str = "", datas: s
     Só conta de simulação. Cerca de 1 h por pregão a 10x.
 
     Args:
-        estrategia: Nome, ou parte do nome, da estratégia na Automação do Profit.
+        estrategia: Nome, ou parte do nome, da estratégia na Automação do Profit. Várias,
+            separadas por vírgula, rodam juntas no mesmo replay; cada uma sai no seu
+            experimento (o relatório de cada carteira é exportado à parte).
         inicio: Primeiro dia, dd/mm/aaaa. Vazio = último pregão encerrado.
         fim: Último dia, dd/mm/aaaa. Vazio = só o dia de início.
         datas: Em vez de início/fim, várias datas ou períodos separados por vírgula
@@ -947,6 +951,9 @@ def testar_estrategia(estrategia: str, inicio: str = "", fim: str = "", datas: s
         horario_fim: Horário do replay em que cada dia termina (HH:MM:SS).
         aceitar_aviso: Só com o OK do usuário: segue apesar do aviso do Profit sobre o código.
         descartar_replay: Só com o OK do usuário: descarta um replay pausado que esteja aberto.
+        criar_automacoes: Só com o OK do usuário: cria as automações [R] que faltarem
+            duplicando a instância [R] que a estratégia já tem (mesma conta Simulador e mesmos
+            parâmetros), uma por contrato.
         so_planejar: Confere tudo e mostra o plano, sem começar.
     """
     import re as _re
@@ -967,31 +974,55 @@ def testar_estrategia(estrategia: str, inicio: str = "", fim: str = "", datas: s
     except RuntimeError as e:
         return f"❌ {e}"
 
-    p = preparar(estrategia, dias, ativo, descartar_replay)
-    if not p.pronto:
-        return f"{p.texto()}\n\nNão comecei: resolva os itens com ❌ e chame de novo."
+    pedidas = [x.strip() for x in estrategia.split(",") if x.strip()]
+    if not pedidas:
+        return "❌ Informe a estratégia"
+    preparos = []
+    for n, pedida in enumerate(pedidas):  # a 1ª confere o ambiente; as outras, só a si
+        p = preparar(pedida, dias, ativo, descartar_replay,
+                     criar_automacoes and not so_planejar)
+        if n:
+            p.itens = [i for i in p.itens if i.nome == "Estratégia"]
+        preparos.append(p)
+    texto = "\n".join(p.texto() for p in preparos)
+    if not all(p.pronto for p in preparos):
+        return f"{texto}\n\nNão comecei: resolva os itens com ❌ e chame de novo."
+    p = preparos[0]
+    nomes_estr = list(dict.fromkeys(q.estrategia for q in preparos))
+    if any(q.ativos != p.ativos for q in preparos):
+        return (f"{texto}\n\n❌ As estratégias usam ativos diferentes nos mesmos dias: "
+                "teste uma de cada vez ou informe o ativo")
 
     datas = [d.strftime("%d/%m/%Y") for d in dias]
-    nome = _nome_livre(experimento or f"{p.estrategia}_{dias[0]:%Y%m%d}"
-                       + (f"_{dias[-1]:%Y%m%d}" if len(dias) > 1 else ""))
+    sufixo = f"{dias[0]:%Y%m%d}" + (f"_{dias[-1]:%Y%m%d}" if len(dias) > 1 else "")
+    # cada estratégia num experimento: as carteiras são exportadas separadas
+    if len(nomes_estr) == 1:
+        exps = {nomes_estr[0]: _nome_livre(experimento or f"{nomes_estr[0]}_{sufixo}")}
+    else:
+        exps = {n: _nome_livre(f"{experimento}_{n}" if experimento else f"{n}_{sufixo}")
+                for n in nomes_estr}
+    nome = exps[nomes_estr[0]]
     from .jobs.replay_dia import _segundos
     por_dia = max(0, _segundos(horario_fim) - (8 * 3600 + 3300)) / velocidade + 120
     horas = len(dias) * por_dia / 3600
     plano = (f"{len(dias)} pregão(ões): {', '.join(datas)}\n"
              f"Ativos: {', '.join(sorted(set(p.ativos.values())))} | {velocidade:g}x | "
-             f"cerca de {f'{horas:.1f} h' if horas >= 1 else f'{horas * 60:.0f} min'} | experimento '{nome}'")
+             f"cerca de {f'{horas:.1f} h' if horas >= 1 else f'{horas * 60:.0f} min'} | "
+             + ", ".join(f"experimento '{e}'" for e in exps.values()))
     if so_planejar:
-        return f"{p.texto()}\n\n📋 Plano (não iniciado)\n{plano}"
+        return f"{texto}\n\n📋 Plano (não iniciado)\n{plano}"
     unico = set(p.ativos.values())
     try:
-        _pasta_experimento(nome)
+        for e in exps.values():
+            _pasta_experimento(e)
         job = iniciar(datas, nome, velocidade, horario_fim, True,
-                      estrategias=[p.estrategia], aceitar_aviso=aceitar_aviso,
+                      estrategias=nomes_estr, aceitar_aviso=aceitar_aviso,
                       ativo_replay=unico.pop() if len(unico) == 1
-                      else raiz_do_contrato(next(iter(unico))))
+                      else raiz_do_contrato(next(iter(unico))),
+                      experimentos=exps if len(exps) > 1 else None)
     except RuntimeError as e:
         return f"❌ {e}"
-    return (f"{p.texto()}\n\n🚀 Teste iniciado (job {job.id})\n{plano}\n"
+    return (f"{texto}\n\n🚀 Teste iniciado (job {job.id})\n{plano}\n"
             f"Acompanhe com job_status('{job.id}', esperar=50). Deixe o Profit aberto, sem usar "
             "o Replay, e o Windows desbloqueado.")
 

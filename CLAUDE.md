@@ -161,6 +161,10 @@ humano. Com posição aberta a linha é desenhada diferente (ativo cortado, stat
 OCR pode nem achar a instância [R]. "Não foi possível requisitar o replay" (caixa com OK)
 aparece às vezes e é passageiro: `requisitar_insistindo` fecha e tenta 3 vezes.
 
+Contrato vencido (17/12/2026): o Replay toca os negócios dele, mas a automação não liga
+("os dados da série não foram recebidos do servidor"), até com o WINQ26. Com a série contínua
+([R]WINFUT) liga em 2023 e 2024. `ativo_do_dia` usa <raiz>FUT para contrato vencido e o código
+do contrato quando vigente.
 Anos anteriores: o Replay só tem dados do contrato que era negociado na data (WINZ26 carrega
 de jun/2026 em diante; 12/12/2025 precisa de WINZ25, 12/12/2024 de WINZ24 — testado).
 `contrato_da_data(raiz, data)`: WIN/IND vencem na quarta mais próxima do dia 15 do mês par;
@@ -172,7 +176,21 @@ TTransparentEdit com foco, não para o TAssetEdit).
 instância [R] desse contrato — criar a automação em [R]WINZ25, [R]WINZ24... é passo humano.
 O calendário anda ~0,1 s por dia (limite 800 dias).
 
-Passos humanos: criar a automação no ativo do Replay ([R]WINZ26, conta Simulador);
-escolher no Relatório de Performance a carteira da estratégia (o export usa o que está na tela;
-o relatório mostra só a sessão de replay atual). Os botões ↻T e ◔ à direita do ⏩
+Automações de Replay e relatório (17/12/2026): no "⋯" da instância, "Duplicar com outro
+ativo" abre a busca de ativos, onde o contrato CARREGADO no Replay aparece com bolsa "Replay"
+(vencido só aparece assim): `criar_instancia_replay` carrega o contrato, duplica a instância [R]
+existente (mesma conta e parâmetros) e confere. "Relatório de Performance" do mesmo menu abre um
+relatório novo já na carteira da instância: o job exporta dele e fecha
+(`abrir_relatorio_da_instancia`). Itens do menu só por UIA e pelo nome (o menu tem Zerar e
+Excluir); clique por mensagem não aciona. O aviso "Não foi possível requisitar" é modal e
+trava esse menu.
+
+Várias estratégias num job (17/12/2026): cada uma tem carteira própria e as posições não se
+misturam (15/12/2023: 14 e 1 operações, nenhuma em comum). No fim do dia o job abre o
+relatório de cada instância e importa no experimento dela (`EstadoJob.experimentos`).
+`testar_estrategia(estrategia="a, b")`. "Iniciando" na série contínua de anos atrás leva mais
+de 60 s (`INICIO_MAXIMO`). O cancelamento é conferido também entre os dias.
+
+Passos humanos: criar a primeira automação [R] da estratégia em conta Simulador (as dos outros
+contratos o MCP copia com `criar_automacoes=True`). Os botões ↻T e ◔ à direita do ⏩
 não foram identificados e não são usados.
